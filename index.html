@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FlowMostBio</title>
+  <meta name="description" content="Биография и ссылки">
+  <style>
+    :root {
+      --bg: #0e1116;
+      --card: #161b22;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2ea043;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 48px 20px;
+    }
+    main { width: 100%; max-width: 560px; }
+    .avatar {
+      width: 96px; height: 96px; border-radius: 50%;
+      background: linear-gradient(135deg, #2ea043, #1f6feb);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px; font-weight: 700; margin-bottom: 20px;
+    }
+    h1 { font-size: 28px; margin-bottom: 6px; }
+    .handle { color: var(--muted); margin-bottom: 20px; }
+    .bio { line-height: 1.6; margin-bottom: 28px; }
+    .links { display: grid; gap: 12px; }
+    .links a {
+      display: block; padding: 14px 18px;
+      background: var(--card);
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      color: var(--text);
+      text-decoration: none;
+      transition: border-color .15s;
+    }
+    .links a:hover { border-color: var(--accent); }
+    .links a.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="avatar">F</div>
+    <h1>Ваше имя</h1>
+    <p class="handle">@ваш_телеграм</p>
+    <p class="bio">
+      Короткая биография: кто вы, чем занимаетесь и что найдёт читатель на этой странице.
+    </p>
+    <nav class="links">
+      <a class="primary" href="https://t.me/ваш_канал">Telegram-канал</a>
+      <a href="https://t.me/ваш_ник">Написать в личку</a>
+      <a href="#">Проекты</a>
+      <a href="#">Контакты</a>
+    </nav>
+    <footer>© 2026 FlowMostBio</footer>
+  </main>
+</body>
+</html>
