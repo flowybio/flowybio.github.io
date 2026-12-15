@@ -163,29 +163,21 @@
       pointer-events: none;
       will-change: transform;
     }
-    /* отдельный слой: clip-path с вырезами живёт на родителе и не масштабируется */
-    .bg-press::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background:
-        radial-gradient(circle at 50% 40%, var(--press-shade), transparent 62%),
-        var(--press-fill);
-      box-shadow:
-        inset 0 12px 20px -7px var(--press-shadow),
-        inset 0 -12px 20px -9px var(--press-light);
-      -webkit-mask-image: radial-gradient(circle, #000 28%, transparent 72%);
-      mask-image: radial-gradient(circle, #000 28%, transparent 72%);
+    /* вмятину рисует canvas: вырезы под карточки стираются прямо в bitmap,
+       без clip-path/mask, которые глючат при масштабировании на мобильных */
+    /* только прозрачность: масштабирование сдвигало бы вырезы относительно
+       карточек и свет на мгновение попадал бы на контент */
+    .bg-press canvas {
+      display: block;
+      width: 200px;
+      height: 200px;
       opacity: 0;
-      transform: scale(0.62);
-      transition: opacity 0.55s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
-      will-change: opacity, transform;
+      transition: opacity 0.5s ease;
+      will-change: opacity;
     }
-    .bg-press.is-on::before {
+    .bg-press.is-on canvas {
       opacity: 1;
-      transform: scale(1);
-      transition: opacity 0.28s ease-out, transform 0.42s cubic-bezier(0.3, 1.2, 0.6, 1);
+      transition: opacity 0.3s ease-out;
     }
 
     .shell {
@@ -384,7 +376,7 @@
       opacity: 1;
       transform: translate(-50%, 0);
     }
-    canvas {
+    .canvas-wrap canvas {
       display: block;
       width: 100%;
       height: 176px;
@@ -396,7 +388,7 @@
       -webkit-touch-callout: none;
       -webkit-tap-highlight-color: transparent;
     }
-    canvas:focus-visible {
+    .canvas-wrap canvas:focus-visible {
       outline: 2px solid var(--focus);
       outline-offset: -2px;
       border-radius: inherit;
@@ -470,7 +462,7 @@
       .profile { padding: 18px; }
       .avatar { width: 60px; height: 60px; border-radius: 20px; font-size: 23px; }
       .who h1 { font-size: 22px; }
-      canvas { height: 158px; }
+      .canvas-wrap canvas { height: 158px; }
       .game { padding: 16px; }
     }
 
@@ -487,7 +479,7 @@
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
-  <div class="bg-press" id="bg-press" aria-hidden="true"></div>
+  <div class="bg-press" id="bg-press" aria-hidden="true"><canvas id="bg-press-canvas"></canvas></div>
 
   <main class="shell">
     <div class="topbar">
@@ -581,20 +573,93 @@
 
     (function () {
       var dimple = document.getElementById('bg-press');
-      if (!dimple) return;
-      var SIZE = dimple.offsetWidth || 200;
+      var cv = document.getElementById('bg-press-canvas');
+      if (!dimple || !cv) return;
+      var SIZE = cv.clientWidth || 200;
       var HALF = SIZE / 2;
+      var DPR = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.round(SIZE * DPR);
+      cv.height = Math.round(SIZE * DPR);
+      var dctx = cv.getContext('2d');
+      var base = document.createElement('canvas');
+      base.width = cv.width;
+      base.height = cv.height;
+      var bctx = base.getContext('2d');
+      var colors = {};
       var held = false;
       var touchHeld = false;
       var blockers = [];
       var pointerX = 0;
       var pointerY = 0;
       var frame = 0;
-      var lastClip = '';
       var lastTransform = '';
 
       function background(el) {
         return el && el.closest && !el.closest('a, button, .card, canvas, .overlay, .leveltoast');
+      }
+
+      function rgba(color, a) {
+        var c = color || '';
+        if (c.charAt(0) === '#') {
+          var h = c.slice(1);
+          if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+          var n = parseInt(h, 16);
+          return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+        }
+        var m = c.match(/^rgba?\(([^)]+)\)$/);
+        if (m) {
+          var p = m[1].split(',');
+          return 'rgba(' + parseFloat(p[0]) + ',' + parseFloat(p[1]) + ',' + parseFloat(p[2]) + ',' + a + ')';
+        }
+        return c;
+      }
+
+      function readColors() {
+        var cs = getComputedStyle(document.documentElement);
+        colors.fill = (cs.getPropertyValue('--press-fill') || '#f7f6f3').trim();
+        colors.shade = (cs.getPropertyValue('--press-shade') || 'rgba(0,0,0,0.1)').trim();
+        colors.shadow = (cs.getPropertyValue('--press-shadow') || 'rgba(0,0,0,0.3)').trim();
+        colors.light = (cs.getPropertyValue('--press-light') || 'rgba(255,255,255,0.9)').trim();
+        buildBase();
+      }
+
+      // базовое пятно со светом и тенью рисуем один раз на тему
+      function buildBase() {
+        bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        bctx.clearRect(0, 0, SIZE, SIZE);
+        var cx = HALF, cy = HALF;
+
+        var g = bctx.createRadialGradient(cx, cy, 0, cx, cy, HALF);
+        g.addColorStop(0, rgba(colors.fill, 1));
+        g.addColorStop(0.34, rgba(colors.fill, 1));
+        g.addColorStop(0.62, rgba(colors.fill, 0.62));
+        g.addColorStop(0.84, rgba(colors.fill, 0.18));
+        g.addColorStop(1, rgba(colors.fill, 0));
+        bctx.fillStyle = g;
+        bctx.beginPath();
+        bctx.arc(cx, cy, HALF, 0, Math.PI * 2);
+        bctx.fill();
+
+        // объём: верхняя внутренняя тень, мягкое затемнение и свет снизу
+        bctx.globalCompositeOperation = 'source-atop';
+        var sg = bctx.createLinearGradient(0, 0, 0, SIZE * 0.58);
+        sg.addColorStop(0, colors.shadow);
+        sg.addColorStop(1, rgba(colors.shadow, 0));
+        bctx.fillStyle = sg;
+        bctx.fillRect(0, 0, SIZE, SIZE);
+
+        var sh = bctx.createRadialGradient(cx, cy * 0.72, 0, cx, cy * 0.72, HALF * 0.85);
+        sh.addColorStop(0, colors.shade);
+        sh.addColorStop(1, rgba(colors.shade, 0));
+        bctx.fillStyle = sh;
+        bctx.fillRect(0, 0, SIZE, SIZE);
+
+        var lg = bctx.createLinearGradient(0, SIZE * 0.52, 0, SIZE);
+        lg.addColorStop(0, rgba(colors.light, 0));
+        lg.addColorStop(1, colors.light);
+        bctx.fillStyle = lg;
+        bctx.fillRect(0, 0, SIZE, SIZE);
+        bctx.globalCompositeOperation = 'source-over';
       }
 
       // запоминаем прямоугольники карточек (и их скругление) в координатах
@@ -623,77 +688,65 @@
         }
       }
 
-      function arcPts(arr, cx, cy, a0, a1, r) {
-        for (var k = 1; k <= 4; k++) {
-          var a = a0 + (a1 - a0) * k / 4;
-          arr.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-        }
-      }
-
-      // добавляет контур скруглённого прямоугольника против часовой стрелки
-      function addHole(out, x1, y1, x2, y2, rad) {
-        var w = x2 - x1, h = y2 - y1;
+      function holePath(c, x, y, w, h, rad) {
         var r = rad;
         if (r > w / 2) r = w / 2;
         if (r > h / 2) r = h / 2;
-        if (r < 0.5) {
-          out.push([x1, y1], [x1, y2], [x2, y2], [x2, y1]);
+        if (r < 0.5) r = 0;
+        c.beginPath();
+        if (c.roundRect) {
+          c.roundRect(x, y, w, h, r);
           return;
         }
-        var p = [];
-        p.push([x1 + r, y1]);
-        p.push([x2 - r, y1]);
-        arcPts(p, x2 - r, y1 + r, -Math.PI / 2, 0, r);
-        p.push([x2, y2 - r]);
-        arcPts(p, x2 - r, y2 - r, 0, Math.PI / 2, r);
-        p.push([x1 + r, y2]);
-        arcPts(p, x1 + r, y2 - r, Math.PI / 2, Math.PI, r);
-        p.push([x1, y1 + r]);
-        arcPts(p, x1 + r, y1 + r, Math.PI, Math.PI * 1.5, r);
-        for (var i = p.length - 1; i >= 0; i--) out.push(p[i]);
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
       }
 
-      function apply() {
-        frame = 0;
+      function render() {
         var x = pointerX;
         var y = pointerY;
         var sx = window.pageXOffset || 0;
         var sy = window.pageYOffset || 0;
         var left = x - HALF;
         var top = y - HALF;
-        var pts = [];
-        var count = 0;
 
+        dctx.setTransform(1, 0, 0, 1, 0, 0);
+        dctx.globalCompositeOperation = 'source-over';
+        dctx.clearRect(0, 0, cv.width, cv.height);
+        dctx.drawImage(base, 0, 0);
+
+        // вырезаем карточки прямо из bitmap вмятины: свет физически не может
+        // попасть на контент, без clip-path и масок
+        dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        dctx.globalCompositeOperation = 'destination-out';
+        dctx.fillStyle = '#000';
+        var PAD = 2;
         for (var i = 0; i < blockers.length; i++) {
           var b = blockers[i];
-          var x1 = b.l - sx;
-          var y1 = b.t - sy;
-          var x2 = b.r - sx;
-          var y2 = b.b - sy;
-          if (x2 <= left || x1 >= left + SIZE || y2 <= top || y1 >= top + SIZE) continue;
-          count++;
-          // координаты локальные для квадрата вмятины; контур может выходить
-          // за его пределы — лишнее всё равно не рисуется
-          addHole(pts, x1 - left, y1 - top, x2 - left, y2 - top, b.rad);
+          var bx = b.l - sx - left - PAD;
+          var by = b.t - sy - top - PAD;
+          var bw = b.r - b.l + PAD * 2;
+          var bh = b.b - b.t + PAD * 2;
+          if (bx >= SIZE || by >= SIZE || bx + bw <= 0 || by + bh <= 0) continue;
+          holePath(dctx, bx, by, bw, bh, b.rad + PAD);
+          dctx.fill();
         }
+        dctx.globalCompositeOperation = 'source-over';
 
-        var clip = '';
-        if (count) {
-          var holes = '';
-          for (var j = 0; j < pts.length; j++) {
-            holes += ', ' + pts[j][0].toFixed(1) + 'px ' + pts[j][1].toFixed(1) + 'px';
-          }
-          clip = 'polygon(0px 0px, ' + SIZE + 'px 0px, ' + SIZE + 'px ' + SIZE + 'px, 0px ' + SIZE + 'px, 0px 0px' + holes + ')';
-        }
-        if (clip !== lastClip) {
-          lastClip = clip;
-          dimple.style.clipPath = clip;
-        }
         var tr = 'translate3d(' + x + 'px,' + y + 'px,0)';
         if (tr !== lastTransform) {
           lastTransform = tr;
           dimple.style.transform = tr;
         }
+      }
+
+      function apply() {
+        frame = 0;
+        render();
       }
 
       function placeNow(x, y) {
@@ -717,6 +770,12 @@
       function hide() {
         dimple.classList.remove('is-on');
       }
+
+      readColors();
+      window.addEventListener('themechange', function () {
+        readColors();
+        if (dimple.classList.contains('is-on')) render();
+      });
 
       document.addEventListener('pointerdown', function (e) {
         if (e.pointerType === 'touch') return;
@@ -814,7 +873,7 @@
         skyTop: [250, 248, 243],
         skyBottom: [236, 233, 226],
         ink: [43, 46, 51],
-        obs: [163, 166, 170],
+        obs: [106, 110, 116],
         line: [38, 40, 43, 0.14],
         dot: [255, 255, 255, 0.9]
       };
