@@ -63,9 +63,9 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
       --canvas-border: rgba(255, 255, 255, 0.10);
       --overlay-bg: rgba(23, 25, 28, 0.5);
-      --press-fill: #24272d;
-      --press-shadow: rgba(0, 0, 0, 0.5);
-      --press-light: rgba(255, 255, 255, 0.12);
+      --press-fill: #2b2f36;
+      --press-shadow: rgba(0, 0, 0, 0.55);
+      --press-light: rgba(255, 255, 255, 0.14);
     }
 
     html[data-theme="light"] {
@@ -98,8 +98,8 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
       --canvas-border: rgba(255, 255, 255, 0.65);
       --overlay-bg: rgba(247, 246, 243, 0.42);
-      --press-fill: #faf9f6;
-      --press-shadow: rgba(30, 32, 36, 0.18);
+      --press-fill: #ffffff;
+      --press-shadow: rgba(30, 32, 36, 0.20);
       --press-light: rgba(255, 255, 255, 0.95);
     }
 
@@ -160,15 +160,15 @@
       -webkit-mask-image: radial-gradient(circle, #000 24%, transparent 68%);
       mask-image: radial-gradient(circle, #000 24%, transparent 68%);
       opacity: 0;
-      transform: translate(-50%, -50%) scale(0.6);
-      transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0.7, 0.3, 1);
+      transform: translate(-50%, -50%) scale(0.62);
+      transition: opacity 0.55s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
       pointer-events: none;
       will-change: opacity, transform;
     }
     .bg-press.is-on {
-      opacity: 0.9;
+      opacity: 0.95;
       transform: translate(-50%, -50%) scale(1);
-      transition-duration: 0.1s;
+      transition: opacity 0.28s ease-out, transform 0.42s cubic-bezier(0.3, 1.2, 0.6, 1);
     }
     .bg-press.is-on {
       opacity: 0.9;
@@ -568,15 +568,20 @@
     (function () {
       var dimple = document.getElementById('bg-press');
       if (!dimple) return;
-      var active = new Set();
+      var held = false;
+      var touchHeld = false;
 
-      function show(e) {
+      function background(el) {
+        return el && el.closest && !el.closest('a, button, .card, canvas, .overlay, .leveltoast');
+      }
+
+      function place(x, y) {
         var size = dimple.offsetWidth || 180;
         var half = size / 2;
-        var left = e.clientX - half;
-        var top = e.clientY - half;
-        dimple.style.left = e.clientX + 'px';
-        dimple.style.top = e.clientY + 'px';
+        var left = x - half;
+        var top = y - half;
+        dimple.style.left = x + 'px';
+        dimple.style.top = y + 'px';
 
         // вырезаем из пятна всё, что занято карточками, кнопкой темы и футером
         var pts = [
@@ -600,28 +605,74 @@
           pts.push(lx1 + ' ' + ly1, lx1 + ' ' + ly2, lx2 + ' ' + ly2, lx2 + ' ' + ly1, lx1 + ' ' + ly1);
         }
         dimple.style.clipPath = hasHole ? 'polygon(' + pts.join(', ') + ')' : '';
+      }
 
+      function show(x, y) {
+        place(x, y);
         dimple.classList.add('is-on');
       }
+
       function hide() {
         dimple.classList.remove('is-on');
       }
 
       document.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'touch') return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
-        if (e.target.closest('a, button, .card, canvas, .overlay, .leveltoast')) return;
-        active.add(e.pointerId);
-        show(e);
+        if (!background(e.target)) return;
+        held = true;
+        show(e.clientX, e.clientY);
+      });
+
+      document.addEventListener('pointermove', function (e) {
+        if (!held || e.pointerType === 'touch') return;
+        show(e.clientX, e.clientY);
+      });
+
+      function release() {
+        if (!held) return;
+        held = false;
+        if (!touchHeld) hide();
+      }
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+
+      document.addEventListener('touchstart', function (e) {
+        if (!background(e.target)) return;
+        touchHeld = true;
+        var t = e.touches[0];
+        if (t) show(t.clientX, t.clientY);
       }, { passive: true });
 
-      function end(e) {
-        active.delete(e.pointerId);
-        if (active.size === 0) hide();
+      window.addEventListener('touchmove', function (e) {
+        if (!touchHeld) return;
+        if (e.touches.length > 1) {
+          touchHeld = false;
+          hide();
+          return;
+        }
+        if (e.cancelable) e.preventDefault();
+        var t = e.touches[0];
+        if (t) show(t.clientX, t.clientY);
+      }, { passive: false });
+
+      function touchEnd() {
+        if (!touchHeld) return;
+        touchHeld = false;
+        hide();
       }
-      window.addEventListener('pointerup', end, { passive: true });
-      window.addEventListener('pointercancel', end, { passive: true });
-      window.addEventListener('scroll', function () { active.clear(); hide(); }, { passive: true });
-      window.addEventListener('blur', function () { active.clear(); hide(); });
+      window.addEventListener('touchend', touchEnd);
+      window.addEventListener('touchcancel', touchEnd);
+
+      window.addEventListener('scroll', function () {
+        if (!touchHeld && !held) hide();
+      }, { passive: true });
+
+      window.addEventListener('blur', function () {
+        held = false;
+        touchHeld = false;
+        hide();
+      });
     })();
 
     (function () {
