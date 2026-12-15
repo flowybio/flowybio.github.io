@@ -63,10 +63,11 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
       --canvas-border: rgba(255, 255, 255, 0.10);
       --overlay-bg: rgba(23, 25, 28, 0.5);
-      --press-fill: #4b525d;
-      --press-glow: rgba(255, 255, 255, 0.22);
-      --press-shadow: rgba(0, 0, 0, 0.38);
-      --press-light: rgba(255, 255, 255, 0.28);
+      /* в тёмной теме вмятина светлая — цвета светлой темы */
+      --press-fill: #f7f6f3;
+      --press-shade: rgba(0, 0, 0, 0.10);
+      --press-shadow: rgba(0, 0, 0, 0.30);
+      --press-light: rgba(255, 255, 255, 0.95);
     }
 
     html[data-theme="light"] {
@@ -99,10 +100,11 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
       --canvas-border: rgba(255, 255, 255, 0.65);
       --overlay-bg: rgba(247, 246, 243, 0.42);
-      --press-fill: #ffffff;
-      --press-glow: rgba(255, 255, 255, 0.55);
-      --press-shadow: rgba(30, 32, 36, 0.24);
-      --press-light: rgba(255, 255, 255, 1);
+      /* в светлой теме вмятина тёмная — цвета тёмной темы */
+      --press-fill: #1b1d21;
+      --press-shade: rgba(0, 0, 0, 0.18);
+      --press-shadow: rgba(0, 0, 0, 0.42);
+      --press-light: rgba(255, 255, 255, 0.34);
     }
 
     body {
@@ -151,11 +153,15 @@
     }
     .bg-press {
       position: fixed;
+      left: 0;
+      top: 0;
       z-index: -1;
       width: 200px;
       height: 200px;
-      transform: translate(-50%, -50%);
+      margin: -100px 0 0 -100px;
+      transform: translate3d(-999px, -999px, 0);
       pointer-events: none;
+      will-change: transform;
     }
     /* отдельный слой: clip-path с вырезами живёт на родителе и не масштабируется */
     .bg-press::before {
@@ -164,7 +170,7 @@
       inset: 0;
       border-radius: 50%;
       background:
-        radial-gradient(circle at 50% 40%, var(--press-glow), transparent 62%),
+        radial-gradient(circle at 50% 40%, var(--press-shade), transparent 62%),
         var(--press-fill);
       box-shadow:
         inset 0 12px 20px -7px var(--press-shadow),
@@ -576,47 +582,96 @@
     (function () {
       var dimple = document.getElementById('bg-press');
       if (!dimple) return;
+      var SIZE = dimple.offsetWidth || 200;
+      var HALF = SIZE / 2;
       var held = false;
       var touchHeld = false;
+      var blockers = [];
+      var pointerX = 0;
+      var pointerY = 0;
+      var frame = 0;
+      var lastClip = '';
+      var lastTransform = '';
 
       function background(el) {
         return el && el.closest && !el.closest('a, button, .card, canvas, .overlay, .leveltoast');
       }
 
-      function place(x, y) {
-        var size = dimple.offsetWidth || 200;
-        var half = size / 2;
-        var left = x - half;
-        var top = y - half;
-        dimple.style.left = x + 'px';
-        dimple.style.top = y + 'px';
-
-        // вырезаем из пятна всё, что занято карточками, кнопкой темы и футером
-        var pts = [
-          '0px 0px', size + 'px 0px', size + 'px ' + size + 'px', '0px ' + size + 'px', '0px 0px'
-        ];
-        var hasHole = false;
-        var blockers = document.querySelectorAll('.card, .theme-toggle, footer');
-        for (var i = 0; i < blockers.length; i++) {
-          var r = blockers[i].getBoundingClientRect();
-          var x1 = Math.max(r.left, left);
-          var x2 = Math.min(r.right, left + size);
-          var y1 = Math.max(r.top, top);
-          var y2 = Math.min(r.bottom, top + size);
-          if (x2 <= x1 || y2 <= y1) continue;
-          hasHole = true;
-          var lx1 = (x1 - left).toFixed(1) + 'px';
-          var lx2 = (x2 - left).toFixed(1) + 'px';
-          var ly1 = (y1 - top).toFixed(1) + 'px';
-          var ly2 = (y2 - top).toFixed(1) + 'px';
-          // обход против часовой — при nonzero-правиле это вырез
-          pts.push(lx1 + ' ' + ly1, lx1 + ' ' + ly2, lx2 + ' ' + ly2, lx2 + ' ' + ly1, lx1 + ' ' + ly1);
+      // запоминаем прямоугольники карточек в координатах документа один раз
+      // на жест — без getBoundingClientRect и offsetWidth на каждом движении
+      function cacheBlockers() {
+        var nodes = document.querySelectorAll('.card, .theme-toggle, footer');
+        var sx = window.pageXOffset || 0;
+        var sy = window.pageYOffset || 0;
+        blockers.length = 0;
+        for (var i = 0; i < nodes.length; i++) {
+          var r = nodes[i].getBoundingClientRect();
+          blockers.push(r.left + sx, r.top + sy, r.right + sx, r.bottom + sy);
         }
-        dimple.style.clipPath = hasHole ? 'polygon(' + pts.join(', ') + ')' : '';
+      }
+
+      function apply() {
+        frame = 0;
+        var x = pointerX;
+        var y = pointerY;
+        var sx = window.pageXOffset || 0;
+        var sy = window.pageYOffset || 0;
+        var left = x - HALF;
+        var top = y - HALF;
+        var boxRight = left + SIZE;
+        var boxBottom = top + SIZE;
+        var holes = '';
+        var count = 0;
+
+        for (var i = 0; i < blockers.length; i += 4) {
+          var x1 = blockers[i] - sx;
+          var y1 = blockers[i + 1] - sy;
+          var x2 = blockers[i + 2] - sx;
+          var y2 = blockers[i + 3] - sy;
+          if (x1 < left) x1 = left;
+          if (y1 < top) y1 = top;
+          if (x2 > boxRight) x2 = boxRight;
+          if (y2 > boxBottom) y2 = boxBottom;
+          if (x2 <= x1 || y2 <= y1) continue;
+          count++;
+          var lx1 = (x1 - left).toFixed(1);
+          var lx2 = (x2 - left).toFixed(1);
+          var ly1 = (y1 - top).toFixed(1);
+          var ly2 = (y2 - top).toFixed(1);
+          // обход против часовой — при nonzero-правиле это вырез
+          holes += ', ' + lx1 + 'px ' + ly1 + 'px, ' + lx1 + 'px ' + ly2 + 'px, ' +
+            lx2 + 'px ' + ly2 + 'px, ' + lx2 + 'px ' + ly1 + 'px, ' + lx1 + 'px ' + ly1 + 'px';
+        }
+
+        var clip = count
+          ? 'polygon(0px 0px, ' + SIZE + 'px 0px, ' + SIZE + 'px ' + SIZE + 'px, 0px ' + SIZE + 'px, 0px 0px' + holes + ')'
+          : '';
+        if (clip !== lastClip) {
+          lastClip = clip;
+          dimple.style.clipPath = clip;
+        }
+        var tr = 'translate3d(' + x + 'px,' + y + 'px,0)';
+        if (tr !== lastTransform) {
+          lastTransform = tr;
+          dimple.style.transform = tr;
+        }
+      }
+
+      function placeNow(x, y) {
+        pointerX = x;
+        pointerY = y;
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        apply();
+      }
+
+      function follow(x, y) {
+        pointerX = x;
+        pointerY = y;
+        if (!frame) frame = requestAnimationFrame(apply);
       }
 
       function show(x, y) {
-        place(x, y);
+        placeNow(x, y);
         dimple.classList.add('is-on');
       }
 
@@ -628,13 +683,14 @@
         if (e.pointerType === 'touch') return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (!background(e.target)) return;
+        cacheBlockers();
         held = true;
         show(e.clientX, e.clientY);
       });
 
       document.addEventListener('pointermove', function (e) {
         if (!held || e.pointerType === 'touch') return;
-        show(e.clientX, e.clientY);
+        follow(e.clientX, e.clientY);
       });
 
       function release() {
@@ -647,6 +703,7 @@
 
       document.addEventListener('touchstart', function (e) {
         if (!background(e.target)) return;
+        cacheBlockers();
         touchHeld = true;
         var t = e.touches[0];
         if (t) show(t.clientX, t.clientY);
@@ -660,7 +717,7 @@
           return;
         }
         var t = e.touches[0];
-        if (t) show(t.clientX, t.clientY);
+        if (t) follow(t.clientX, t.clientY);
       }, { passive: true });
 
       function touchEnd() {
@@ -672,11 +729,18 @@
       window.addEventListener('touchcancel', touchEnd);
 
       window.addEventListener('scroll', function () {
-        // при активном касании страница скроллится, а вмятина продолжает
-        // ехать за пальцем — прячем её только для колеса/скролла без касания
-        if (touchHeld || held) return;
+        // во время свайпа страница листается: вмятина едет за пальцем,
+        // а вырезы пересчитываются под сдвинувшиеся карточки
+        if (touchHeld || held) {
+          follow(pointerX, pointerY);
+          return;
+        }
         hide();
       }, { passive: true });
+
+      window.addEventListener('resize', function () {
+        if (touchHeld || held) cacheBlockers();
+      });
 
       window.addEventListener('blur', function () {
         held = false;
