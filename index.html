@@ -63,9 +63,10 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
       --canvas-border: rgba(255, 255, 255, 0.10);
       --overlay-bg: rgba(23, 25, 28, 0.5);
-      --press-fill: #2b2f36;
-      --press-shadow: rgba(0, 0, 0, 0.55);
-      --press-light: rgba(255, 255, 255, 0.14);
+      --press-fill: #3d434d;
+      --press-glow: rgba(255, 255, 255, 0.35);
+      --press-shadow: rgba(0, 0, 0, 0.5);
+      --press-light: rgba(255, 255, 255, 0.22);
     }
 
     html[data-theme="light"] {
@@ -99,6 +100,7 @@
       --canvas-border: rgba(255, 255, 255, 0.65);
       --overlay-bg: rgba(247, 246, 243, 0.42);
       --press-fill: #ffffff;
+      --press-glow: rgba(255, 255, 255, 0.6);
       --press-shadow: rgba(30, 32, 36, 0.20);
       --press-light: rgba(255, 255, 255, 0.95);
     }
@@ -150,15 +152,17 @@
     .bg-press {
       position: fixed;
       z-index: -1;
-      width: 180px;
-      height: 180px;
+      width: 200px;
+      height: 200px;
       border-radius: 50%;
-      background: var(--press-fill);
+      background:
+        radial-gradient(circle at 50% 40%, var(--press-glow), transparent 62%),
+        var(--press-fill);
       box-shadow:
         inset 0 12px 20px -7px var(--press-shadow),
         inset 0 -12px 20px -9px var(--press-light);
-      -webkit-mask-image: radial-gradient(circle, #000 24%, transparent 68%);
-      mask-image: radial-gradient(circle, #000 24%, transparent 68%);
+      -webkit-mask-image: radial-gradient(circle, #000 28%, transparent 72%);
+      mask-image: radial-gradient(circle, #000 28%, transparent 72%);
       opacity: 0;
       transform: translate(-50%, -50%) scale(0.62);
       transition: opacity 0.55s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -166,7 +170,7 @@
       will-change: opacity, transform;
     }
     .bg-press.is-on {
-      opacity: 0.95;
+      opacity: 1;
       transform: translate(-50%, -50%) scale(1);
       transition: opacity 0.28s ease-out, transform 0.42s cubic-bezier(0.3, 1.2, 0.6, 1);
     }
@@ -576,7 +580,7 @@
       }
 
       function place(x, y) {
-        var size = dimple.offsetWidth || 180;
+        var size = dimple.offsetWidth || 200;
         var half = size / 2;
         var left = x - half;
         var top = y - half;
@@ -651,10 +655,9 @@
           hide();
           return;
         }
-        if (e.cancelable) e.preventDefault();
         var t = e.touches[0];
         if (t) show(t.clientX, t.clientY);
-      }, { passive: false });
+      }, { passive: true });
 
       function touchEnd() {
         if (!touchHeld) return;
@@ -665,7 +668,9 @@
       window.addEventListener('touchcancel', touchEnd);
 
       window.addEventListener('scroll', function () {
-        if (!touchHeld && !held) hide();
+        touchHeld = false;
+        held = false;
+        hide();
       }, { passive: true });
 
       window.addEventListener('blur', function () {
