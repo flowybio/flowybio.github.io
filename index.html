@@ -154,6 +154,14 @@
       z-index: -1;
       width: 200px;
       height: 200px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    /* отдельный слой: clip-path с вырезами живёт на родителе и не масштабируется */
+    .bg-press::before {
+      content: "";
+      position: absolute;
+      inset: 0;
       border-radius: 50%;
       background:
         radial-gradient(circle at 50% 40%, var(--press-glow), transparent 62%),
@@ -164,20 +172,14 @@
       -webkit-mask-image: radial-gradient(circle, #000 28%, transparent 72%);
       mask-image: radial-gradient(circle, #000 28%, transparent 72%);
       opacity: 0;
-      transform: translate(-50%, -50%) scale(0.62);
+      transform: scale(0.62);
       transition: opacity 0.55s ease, transform 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
-      pointer-events: none;
       will-change: opacity, transform;
     }
-    .bg-press.is-on {
+    .bg-press.is-on::before {
       opacity: 1;
-      transform: translate(-50%, -50%) scale(1);
+      transform: scale(1);
       transition: opacity 0.28s ease-out, transform 0.42s cubic-bezier(0.3, 1.2, 0.6, 1);
-    }
-    .bg-press.is-on {
-      opacity: 0.9;
-      transform: translate(-50%, -50%) scale(1);
-      transition-duration: 0.12s;
     }
 
     .shell {
