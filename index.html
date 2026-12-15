@@ -1,68 +1,708 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FlowMostBio</title>
-  <meta name="description" content="Биография и ссылки">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qcold · @flowmost</title>
+  <meta name="description" content="Канал PIDR и мини-игра. Личная страница Qcold.">
+  <meta name="theme-color" content="#17191c">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="Qcold · @flowmost">
+  <meta property="og:description" content="Канал PIDR и мини-игра.">
+  <meta property="og:url" content="https://flowybio.github.io/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2317191c'/%3E%3Ctext x='32' y='43' font-family='sans-serif' font-size='30' font-weight='600' text-anchor='middle' fill='%23f2f1ed'%3EQ%3C/text%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var t = 'dark';
+      try { if (localStorage.getItem('qcold-theme') === 'light') t = 'light'; } catch (e) {}
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+
     :root {
-      --bg: #0e1116;
-      --card: #161b22;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #2ea043;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --r-xs: 10px;
+      --r-sm: 14px;
+      --r-lg: 24px;
+      --r-pill: 999px;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html[data-theme="dark"] {
+      --bg: #17191c;
+      --glow-1: rgba(255, 255, 255, 0.035);
+      --glow-2: rgba(140, 150, 165, 0.06);
+      --glow-3: rgba(255, 255, 255, 0.03);
+      --blob-a: #262a30;
+      --blob-b: #1e2227;
+      --text: #f2f1ed;
+      --muted: #a4a7ac;
+      --glass-bg: radial-gradient(130% 90% at 12% 0%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 55%), linear-gradient(165deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+      --glass-border: rgba(255, 255, 255, 0.13);
+      --action: #f2f1ed;
+      --action-hover: #ffffff;
+      --action-text: #1a1c1f;
+      --action-border: rgba(255, 255, 255, 0.25);
+      --action-sub: rgba(26, 28, 31, 0.55);
+      --action-arrow: rgba(26, 28, 31, 0.6);
+      --control-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+      --control-border: rgba(255, 255, 255, 0.10);
+      --control-border-hover: rgba(255, 255, 255, 0.22);
+      --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 30px 60px -34px rgba(0, 0, 0, 0.75);
+      --shadow-btn: 0 16px 30px -18px rgba(0, 0, 0, 0.85);
+      --shadow-hover: 0 16px 30px -24px rgba(0, 0, 0, 0.7);
+      --focus: #f2f1ed;
+      --avatar-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05));
+      --avatar-border: rgba(255, 255, 255, 0.16);
+      --avatar-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 26px -16px rgba(0, 0, 0, 0.8);
+      --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
+      --canvas-border: rgba(255, 255, 255, 0.10);
+      --overlay-bg: rgba(23, 25, 28, 0.5);
+      --game-ink: #f2f1ed;
+      --game-obs: #8f9298;
+      --game-line: rgba(255, 255, 255, 0.16);
+    }
+
+    html[data-theme="light"] {
+      --bg: #f4f3f0;
+      --glow-1: rgba(255, 255, 255, 0.85);
+      --glow-2: rgba(210, 215, 220, 0.45);
+      --glow-3: rgba(236, 234, 229, 0.7);
+      --blob-a: #ffffff;
+      --blob-b: #e6e9ec;
+      --text: #26282b;
+      --muted: #666a70;
+      --glass-bg: radial-gradient(130% 90% at 12% 0%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 55%), linear-gradient(165deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
+      --glass-border: rgba(255, 255, 255, 0.75);
+      --action: #2b2e33;
+      --action-hover: #1f2226;
+      --action-text: #f7f7f5;
+      --action-border: rgba(255, 255, 255, 0.18);
+      --action-sub: rgba(247, 247, 245, 0.62);
+      --action-arrow: rgba(247, 247, 245, 0.7);
+      --control-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.32));
+      --control-border: rgba(255, 255, 255, 0.65);
+      --control-border-hover: rgba(255, 255, 255, 0.95);
+      --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 26px 50px -34px rgba(30, 32, 36, 0.35);
+      --shadow-btn: 0 14px 28px -16px rgba(30, 32, 36, 0.55);
+      --shadow-hover: 0 14px 28px -24px rgba(30, 32, 36, 0.4);
+      --focus: #2b2e33;
+      --avatar-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.95), rgba(228, 227, 223, 0.9));
+      --avatar-border: rgba(255, 255, 255, 0.9);
+      --avatar-shadow: inset 0 1px 0 #ffffff, 0 12px 26px -16px rgba(30, 32, 36, 0.4);
+      --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
+      --canvas-border: rgba(255, 255, 255, 0.65);
+      --overlay-bg: rgba(247, 246, 243, 0.42);
+      --game-ink: #2b2e33;
+      --game-obs: #a3a6aa;
+      --game-line: rgba(38, 40, 43, 0.14);
+    }
+
     body {
-      font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font);
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      padding: clamp(16px, 4vw, 40px) 20px calc(24px + env(safe-area-inset-bottom));
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    .bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background:
+        radial-gradient(60% 45% at 15% 0%, var(--glow-1), transparent 70%),
+        radial-gradient(50% 40% at 90% 12%, var(--glow-2), transparent 70%),
+        radial-gradient(70% 55% at 50% 105%, var(--glow-3), transparent 75%),
+        var(--bg);
+    }
+    .bg::before,
+    .bg::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(48px);
+    }
+    .bg::before {
+      width: 46vmax;
+      height: 46vmax;
+      left: -14vmax;
+      top: -10vmax;
+      background: radial-gradient(circle at 40% 40%, var(--blob-a), transparent 68%);
+    }
+    .bg::after {
+      width: 38vmax;
+      height: 38vmax;
+      right: -12vmax;
+      bottom: -8vmax;
+      background: radial-gradient(circle at 55% 45%, var(--blob-b), transparent 68%);
+    }
+
+    .shell {
+      max-width: 600px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .topbar {
       display: flex;
-      justify-content: center;
-      padding: 48px 20px;
+      justify-content: flex-end;
     }
-    main { width: 100%; max-width: 560px; }
-    .avatar {
-      width: 96px; height: 96px; border-radius: 50%;
-      background: linear-gradient(135deg, #2ea043, #1f6feb);
-      display: flex; align-items: center; justify-content: center;
-      font-size: 36px; font-weight: 700; margin-bottom: 20px;
-    }
-    h1 { font-size: 28px; margin-bottom: 6px; }
-    .handle { color: var(--muted); margin-bottom: 20px; }
-    .bio { line-height: 1.6; margin-bottom: 28px; }
-    .links { display: grid; gap: 12px; }
-    .links a {
-      display: block; padding: 14px 18px;
-      background: var(--card);
-      border: 1px solid #30363d;
-      border-radius: 12px;
+
+    .theme-toggle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
       color: var(--text);
-      text-decoration: none;
-      transition: border-color .15s;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(18px) saturate(130%);
+      -webkit-backdrop-filter: blur(18px) saturate(130%);
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease;
     }
-    .links a:hover { border-color: var(--accent); }
-    .links a.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    footer { margin-top: 36px; color: var(--muted); font-size: 13px; }
+    .theme-toggle:hover { transform: translateY(-1px); border-color: var(--control-border-hover); }
+    .theme-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    .theme-toggle .icon { width: 18px; height: 18px; }
+    html[data-theme="dark"] .icon-moon { display: none; }
+    html[data-theme="light"] .icon-sun { display: none; }
+
+    .card {
+      position: relative;
+      border-radius: var(--r-lg);
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+    }
+
+    .profile {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+    }
+    .avatar {
+      width: 68px;
+      height: 68px;
+      flex: none;
+      border-radius: 22px;
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      background: var(--avatar-bg);
+      border: 1px solid var(--avatar-border);
+      box-shadow: var(--avatar-shadow);
+    }
+    .who h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+    .handle {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .links {
+      padding: 10px;
+      display: grid;
+      gap: 10px;
+    }
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 56px;
+      padding: 12px 18px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--control-border);
+      background: var(--control-bg);
+      color: inherit;
+      text-decoration: none;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--control-border-hover);
+      box-shadow: var(--shadow-hover);
+    }
+    .btn:active { transform: translateY(0); }
+    .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    .btn-label { display: grid; gap: 2px; text-align: left; }
+    .btn-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .btn-sub { font-size: 12.5px; color: var(--muted); }
+    .btn-arrow {
+      flex: none;
+      font-size: 15px;
+      color: var(--muted);
+      transition: transform 0.18s ease;
+    }
+    .btn:hover .btn-arrow { transform: translate(2px, -2px); }
+    .btn-primary {
+      background: var(--action);
+      color: var(--action-text);
+      border-color: var(--action-border);
+      box-shadow: var(--shadow-btn);
+    }
+    .btn-primary:hover { background: var(--action-hover); }
+    .btn-primary .btn-sub { color: var(--action-sub); }
+    .btn-primary .btn-arrow { color: var(--action-arrow); }
+
+    .game { padding: 18px; }
+    .game-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .game-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .game-hint {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .scores {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .score {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .best {
+      margin: 3px 0 0;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      border-radius: var(--r-sm);
+      overflow: hidden;
+      border: 1px solid var(--canvas-border);
+      background: var(--canvas-bg);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 176px;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    canvas:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: -2px;
+      border-radius: inherit;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-align: center;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(8px) saturate(120%);
+      -webkit-backdrop-filter: blur(8px) saturate(120%);
+    }
+    .overlay[hidden] { display: none; }
+    .overlay-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .overlay-sub {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .mini-btn {
+      margin-top: 8px;
+      padding: 9px 18px;
+      border: 0;
+      border-radius: var(--r-pill);
+      background: var(--action);
+      color: var(--action-text);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.16s ease, background-color 0.16s ease;
+    }
+    .mini-btn:hover { transform: translateY(-1px); background: var(--action-hover); }
+    .mini-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+    footer {
+      padding: 6px 0 2px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 430px) {
+      .profile { padding: 18px; }
+      .avatar { width: 60px; height: 60px; border-radius: 20px; font-size: 23px; }
+      .who h1 { font-size: 22px; }
+      canvas { height: 158px; }
+      .game { padding: 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+      .btn:hover, .btn:hover .btn-arrow, .theme-toggle:hover, .mini-btn:hover {
+        transform: none;
+      }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <div class="avatar">F</div>
-    <h1>Ваше имя</h1>
-    <p class="handle">@ваш_телеграм</p>
-    <p class="bio">
-      Короткая биография: кто вы, чем занимаетесь и что найдёт читатель на этой странице.
-    </p>
-    <nav class="links">
-      <a class="primary" href="https://t.me/ваш_канал">Telegram-канал</a>
-      <a href="https://t.me/ваш_ник">Написать в личку</a>
-      <a href="#">Проекты</a>
-      <a href="#">Контакты</a>
+  <div class="bg" aria-hidden="true"></div>
+
+  <main class="shell">
+    <div class="topbar">
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Включить светлую тему">
+        <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+        </svg>
+        <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <section class="card profile" aria-label="Профиль">
+      <div class="avatar" aria-hidden="true">Q</div>
+      <div class="who">
+        <h1>Qcold</h1>
+        <p class="handle">@flowmost</p>
+      </div>
+    </section>
+
+    <nav class="card links" aria-label="Ссылки">
+      <a class="btn btn-primary" href="https://t.me/flowmosty">
+        <span class="btn-label">
+          <span class="btn-title">Канал PIDR</span>
+          <span class="btn-sub">t.me/flowmosty</span>
+        </span>
+        <span class="btn-arrow" aria-hidden="true">↗</span>
+      </a>
+      <a class="btn" href="https://t.me/flowmost">
+        <span class="btn-label">
+          <span class="btn-title">Написать в Telegram</span>
+          <span class="btn-sub">@flowmost</span>
+        </span>
+        <span class="btn-arrow" aria-hidden="true">↗</span>
+      </a>
     </nav>
-    <footer>© 2026 FlowMostBio</footer>
+
+    <section class="card game" aria-labelledby="game-title">
+      <header class="game-head">
+        <div>
+          <h2 class="game-title" id="game-title">Забег</h2>
+          <p class="game-hint" id="game-help">Пробел или тап — прыжок</p>
+        </div>
+        <div class="scores">
+          <p class="score" id="score" aria-hidden="true">0</p>
+          <p class="best">рекорд <span id="best">0</span></p>
+        </div>
+      </header>
+      <div class="canvas-wrap">
+        <canvas id="game" tabindex="0" role="application" aria-roledescription="мини-игра" aria-label="Забег" aria-describedby="game-help"></canvas>
+        <div class="overlay" id="overlay">
+          <p class="overlay-title" id="overlay-title">Забег</p>
+          <p class="overlay-sub" id="overlay-sub">Перепрыгивай препятствия</p>
+          <button class="mini-btn" id="overlay-btn" type="button">Играть</button>
+        </div>
+      </div>
+    </section>
+
+    <footer>© 2026 Qcold</footer>
   </main>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var btn = document.getElementById('theme-toggle');
+      var meta = document.querySelector('meta[name="theme-color"]');
+
+      function label() {
+        return root.dataset.theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+      }
+      function syncMeta() {
+        if (meta) meta.setAttribute('content', root.dataset.theme === 'dark' ? '#17191c' : '#f4f3f0');
+      }
+      function applyTheme(theme) {
+        root.dataset.theme = theme;
+        try { localStorage.setItem('qcold-theme', theme); } catch (e) {}
+        btn.setAttribute('aria-label', label());
+        syncMeta();
+        window.dispatchEvent(new CustomEvent('themechange'));
+      }
+
+      btn.setAttribute('aria-label', label());
+      syncMeta();
+      btn.addEventListener('click', function () {
+        applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+      });
+    })();
+
+    (function () {
+      var canvas = document.getElementById('game');
+      var ctx = canvas.getContext('2d');
+      var scoreEl = document.getElementById('score');
+      var bestEl = document.getElementById('best');
+      var overlay = document.getElementById('overlay');
+      var overlayTitle = document.getElementById('overlay-title');
+      var overlaySub = document.getElementById('overlay-sub');
+      var overlayBtn = document.getElementById('overlay-btn');
+
+      var COLORS = { ink: '#f2f1ed', obs: '#8f9298', line: 'rgba(255,255,255,0.16)' };
+      var W = 0, H = 0;
+      var mode = 'idle';
+      var best = 0;
+      try { best = Number(localStorage.getItem('qcold-best')) || 0; } catch (e) { best = 0; }
+      bestEl.textContent = String(best);
+
+      var player = { x: 32, y: 0, w: 24, h: 24, vy: 0 };
+      var obstacles = [];
+      var speed = 4.4;
+      var spawnIn = 0;
+      var traveled = 0;
+      var score = 0;
+      var last = 0;
+
+      function ground() { return H - 26; }
+
+      function syncPalette() {
+        var cs = getComputedStyle(document.documentElement);
+        COLORS.ink = cs.getPropertyValue('--game-ink').trim() || COLORS.ink;
+        COLORS.obs = cs.getPropertyValue('--game-obs').trim() || COLORS.obs;
+        COLORS.line = cs.getPropertyValue('--game-line').trim() || COLORS.line;
+      }
+
+      function resize() {
+        var rect = canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = rect.width;
+        H = rect.height;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (mode !== 'running') {
+          if (mode === 'idle') reset();
+          else if (player.vy === 0) player.y = ground() - player.h;
+          draw();
+        }
+      }
+
+      function reset() {
+        obstacles = [];
+        speed = 4.4;
+        spawnIn = 90;
+        traveled = 0;
+        score = 0;
+        player.vy = 0;
+        player.y = ground() - player.h;
+        scoreEl.textContent = '0';
+      }
+
+      function start() {
+        if (mode === 'running') return;
+        reset();
+        mode = 'running';
+        overlay.hidden = true;
+        canvas.focus({ preventScroll: true });
+        last = performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      function loop(t) {
+        if (mode !== 'running') return;
+        var dt = Math.min((t - last) / 16.67, 2.5);
+        last = t;
+        update(dt);
+        draw();
+        if (mode === 'running') requestAnimationFrame(loop);
+      }
+
+      function update(dt) {
+        speed = Math.min(8.4, speed + 0.0022 * dt);
+        traveled += speed * dt;
+        var next = Math.floor(traveled / 12);
+        if (next !== score) {
+          score = next;
+          scoreEl.textContent = String(score);
+        }
+
+        player.vy += 0.62 * dt;
+        player.y += player.vy * dt;
+        var gy = ground() - player.h;
+        if (player.y >= gy) { player.y = gy; player.vy = 0; }
+
+        spawnIn -= speed * dt;
+        if (spawnIn <= 0) {
+          var h = 22 + Math.random() * 20;
+          obstacles.push({ x: W + 24, w: 12 + Math.random() * 8, h: h });
+          spawnIn = speed * (36 + Math.random() * 22);
+        }
+
+        for (var i = 0; i < obstacles.length; i++) obstacles[i].x -= speed * dt;
+        obstacles = obstacles.filter(function (o) { return o.x + o.w > -12; });
+
+        var px = player.x + 3;
+        var py = player.y + 3;
+        var pw = player.w - 6;
+        var ph = player.h - 6;
+        for (var j = 0; j < obstacles.length; j++) {
+          var o = obstacles[j];
+          var oy = ground() - o.h;
+          if (px < o.x + o.w - 2 && px + pw > o.x + 2 && py < ground() - 2 && py + ph > oy + 2) {
+            gameOver();
+            return;
+          }
+        }
+      }
+
+      function gameOver() {
+        mode = 'over';
+        if (score > best) {
+          best = score;
+          try { localStorage.setItem('qcold-best', String(best)); } catch (e) {}
+        }
+        bestEl.textContent = String(best);
+        overlayTitle.textContent = 'Стоп';
+        overlaySub.textContent = 'Счёт ' + score + ' · рекорд ' + best;
+        overlayBtn.textContent = 'Ещё раз';
+        overlay.hidden = false;
+        draw();
+      }
+
+      function jump() {
+        if (player.y >= ground() - player.h - 0.5) player.vy = -8.6;
+      }
+
+      function act() {
+        if (mode === 'running') jump();
+        else start();
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, W, H);
+        var gy = ground();
+
+        ctx.strokeStyle = COLORS.line;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(22, gy + 0.5);
+        ctx.lineTo(W - 22, gy + 0.5);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.obs;
+        for (var i = 0; i < obstacles.length; i++) {
+          var o = obstacles[i];
+          rr(o.x, gy - o.h, o.w, o.h, 4);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = COLORS.ink;
+        rr(player.x, player.y, player.w, player.h, 7);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.beginPath();
+        ctx.arc(player.x + player.w - 7, player.y + 7, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        if (ctx.roundRect) {
+          ctx.roundRect(x, y, w, h, r);
+          return;
+        }
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      overlayBtn.addEventListener('click', start);
+      canvas.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        canvas.focus({ preventScroll: true });
+        act();
+      });
+      canvas.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') {
+          e.preventDefault();
+          act();
+        }
+      });
+      window.addEventListener('themechange', function () {
+        syncPalette();
+        if (mode !== 'running') draw();
+      });
+
+      if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+      window.addEventListener('resize', resize);
+
+      syncPalette();
+      resize();
+    })();
+  </script>
 </body>
 </html>
