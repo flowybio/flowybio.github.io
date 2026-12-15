@@ -66,6 +66,9 @@
       --game-ink: #f2f1ed;
       --game-obs: #8f9298;
       --game-line: rgba(255, 255, 255, 0.16);
+      --game-ink-2: #edd9bd;
+      --game-obs-2: #a99780;
+      --game-line-2: rgba(237, 217, 189, 0.32);
     }
 
     html[data-theme="light"] {
@@ -101,6 +104,9 @@
       --game-ink: #2b2e33;
       --game-obs: #a3a6aa;
       --game-line: rgba(38, 40, 43, 0.14);
+      --game-ink-2: #5f4c38;
+      --game-obs-2: #a89078;
+      --game-line-2: rgba(95, 76, 56, 0.25);
     }
 
     body {
@@ -112,6 +118,7 @@
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
       padding: clamp(16px, 4vw, 40px) 20px calc(24px + env(safe-area-inset-bottom));
+      touch-action: manipulation;
       transition: background-color 0.3s ease, color 0.3s ease;
     }
 
@@ -145,6 +152,27 @@
       right: -12vmax;
       bottom: -8vmax;
       background: radial-gradient(circle at 55% 45%, var(--blob-b), transparent 68%);
+    }
+    .bg-press {
+      position: fixed;
+      z-index: -1;
+      width: 250px;
+      height: 250px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.5) 38%, rgba(255, 255, 255, 0) 70%);
+      box-shadow: 0 0 60px rgba(255, 255, 255, 0.12);
+      filter: blur(16px);
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.5);
+      transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+    .bg-press.is-on {
+      opacity: 0.9;
+      transform: translate(-50%, -50%) scale(1);
+      transition-duration: 0.12s;
     }
 
     .shell {
@@ -315,6 +343,41 @@
       border: 1px solid var(--canvas-border);
       background: var(--canvas-bg);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: border-color 0.4s ease, background 0.4s ease;
+    }
+    html[data-theme="dark"] .canvas-wrap.is-level2 {
+      background: linear-gradient(180deg, rgba(226, 183, 134, 0.14), rgba(255, 255, 255, 0.015));
+      border-color: rgba(226, 183, 134, 0.25);
+    }
+    html[data-theme="light"] .canvas-wrap.is-level2 {
+      background: linear-gradient(180deg, rgba(190, 150, 105, 0.12), rgba(255, 255, 255, 0.2));
+      border-color: rgba(190, 150, 105, 0.3);
+    }
+    .leveltoast {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      z-index: 3;
+      padding: 6px 12px;
+      border-radius: var(--r-pill);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      color: var(--text);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(12px) saturate(130%);
+      -webkit-backdrop-filter: blur(12px) saturate(130%);
+      opacity: 0;
+      transform: translate(-50%, -6px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+    .leveltoast.is-visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
     }
     canvas {
       display: block;
@@ -337,6 +400,7 @@
     .overlay {
       position: absolute;
       inset: 0;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -416,6 +480,7 @@
 </head>
 <body>
   <div class="bg" aria-hidden="true"></div>
+  <div class="bg-press" id="bg-press" aria-hidden="true"></div>
 
   <main class="shell">
     <div class="topbar">
@@ -468,6 +533,7 @@
       </header>
       <div class="canvas-wrap">
         <canvas id="game" tabindex="0" role="application" aria-roledescription="мини-игра" aria-label="Забег" aria-describedby="game-help"></canvas>
+        <div class="leveltoast" id="leveltoast" role="status" aria-live="polite"></div>
         <div class="overlay" id="overlay">
           <p class="overlay-title" id="overlay-title">Забег</p>
           <p class="overlay-sub" id="overlay-sub">Перепрыгивай препятствия</p>
@@ -507,6 +573,37 @@
     })();
 
     (function () {
+      var dimple = document.getElementById('bg-press');
+      if (!dimple) return;
+      var active = new Set();
+
+      function show(e) {
+        dimple.style.left = e.clientX + 'px';
+        dimple.style.top = e.clientY + 'px';
+        dimple.classList.add('is-on');
+      }
+      function hide() {
+        dimple.classList.remove('is-on');
+      }
+
+      document.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target.closest('a, button, .card, canvas, .overlay, .leveltoast')) return;
+        active.add(e.pointerId);
+        show(e);
+      }, { passive: true });
+
+      function end(e) {
+        active.delete(e.pointerId);
+        if (active.size === 0) hide();
+      }
+      window.addEventListener('pointerup', end, { passive: true });
+      window.addEventListener('pointercancel', end, { passive: true });
+      window.addEventListener('scroll', function () { active.clear(); hide(); }, { passive: true });
+      window.addEventListener('blur', function () { active.clear(); hide(); });
+    })();
+
+    (function () {
       var canvas = document.getElementById('game');
       var ctx = canvas.getContext('2d');
       var scoreEl = document.getElementById('score');
@@ -515,10 +612,14 @@
       var overlayTitle = document.getElementById('overlay-title');
       var overlaySub = document.getElementById('overlay-sub');
       var overlayBtn = document.getElementById('overlay-btn');
+      var toast = document.getElementById('leveltoast');
+      var wrap = canvas.parentElement;
 
       var COLORS = { ink: '#f2f1ed', obs: '#8f9298', line: 'rgba(255,255,255,0.16)' };
       var W = 0, H = 0;
       var mode = 'idle';
+      var level = 1;
+      var toastTimer = null;
       var best = 0;
       try { best = Number(localStorage.getItem('qcold-best')) || 0; } catch (e) { best = 0; }
       bestEl.textContent = String(best);
@@ -535,9 +636,24 @@
 
       function syncPalette() {
         var cs = getComputedStyle(document.documentElement);
-        COLORS.ink = cs.getPropertyValue('--game-ink').trim() || COLORS.ink;
-        COLORS.obs = cs.getPropertyValue('--game-obs').trim() || COLORS.obs;
-        COLORS.line = cs.getPropertyValue('--game-line').trim() || COLORS.line;
+        var suffix = level >= 2 ? '-2' : '';
+        COLORS.ink = cs.getPropertyValue('--game-ink' + suffix).trim() || COLORS.ink;
+        COLORS.obs = cs.getPropertyValue('--game-obs' + suffix).trim() || COLORS.obs;
+        COLORS.line = cs.getPropertyValue('--game-line' + suffix).trim() || COLORS.line;
+      }
+
+      function applyLevel(l) {
+        level = l;
+        if (wrap) wrap.classList.toggle('is-level2', l >= 2);
+        syncPalette();
+      }
+
+      function showToast(text) {
+        if (!toast) return;
+        toast.textContent = text;
+        toast.classList.add('is-visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toast.classList.remove('is-visible'); }, 2400);
       }
 
       function resize() {
@@ -556,6 +672,9 @@
       }
 
       function reset() {
+        if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+        if (toast) toast.classList.remove('is-visible');
+        applyLevel(1);
         obstacles = [];
         speed = 4.4;
         spawnIn = 90;
@@ -586,12 +705,17 @@
       }
 
       function update(dt) {
-        speed = Math.min(8.4, speed + 0.0022 * dt);
+        // скорость растёт вместе со счётом и упирается в потолок ровно к 700 очкам
+        speed = Math.min(8.6, 4.4 + score * 0.006);
         traveled += speed * dt;
-        var next = Math.floor(traveled / 12);
+        var next = Math.floor(traveled / 20);
         if (next !== score) {
           score = next;
           scoreEl.textContent = String(score);
+          if (score >= 700 && level < 2) {
+            applyLevel(2);
+            showToast('700 · новая тема');
+          }
         }
 
         player.vy += 0.62 * dt;
@@ -609,14 +733,15 @@
         for (var i = 0; i < obstacles.length; i++) obstacles[i].x -= speed * dt;
         obstacles = obstacles.filter(function (o) { return o.x + o.w > -12; });
 
-        var px = player.x + 3;
-        var py = player.y + 3;
-        var pw = player.w - 6;
-        var ph = player.h - 6;
+        // полный хитбокс кубика: столкновение по всему телу, а не по центру
+        var px = player.x;
+        var py = player.y;
+        var pw = player.w;
+        var ph = player.h;
         for (var j = 0; j < obstacles.length; j++) {
           var o = obstacles[j];
           var oy = ground() - o.h;
-          if (px < o.x + o.w - 2 && px + pw > o.x + 2 && py < ground() - 2 && py + ph > oy + 2) {
+          if (px < o.x + o.w && px + pw > o.x && py + ph > oy && py < oy + o.h) {
             gameOver();
             return;
           }
