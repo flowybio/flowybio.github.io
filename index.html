@@ -20,7 +20,10 @@
   </script>
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
+    html {
+      -webkit-text-size-adjust: 100%;
+      -webkit-tap-highlight-color: transparent;
+    }
 
     :root {
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -319,6 +322,11 @@
       height: 176px;
       touch-action: manipulation;
       cursor: pointer;
+      outline: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
     canvas:focus-visible {
       outline: 2px solid var(--focus);
@@ -558,12 +566,12 @@
         scoreEl.textContent = '0';
       }
 
-      function start() {
+      function start(focusCanvas) {
         if (mode === 'running') return;
         reset();
         mode = 'running';
         overlay.hidden = true;
-        canvas.focus({ preventScroll: true });
+        if (focusCanvas) canvas.focus({ preventScroll: true });
         last = performance.now();
         requestAnimationFrame(loop);
       }
@@ -680,10 +688,10 @@
         ctx.closePath();
       }
 
-      overlayBtn.addEventListener('click', start);
+      overlayBtn.addEventListener('click', function (e) { start(e.detail === 0); });
       canvas.addEventListener('pointerdown', function (e) {
         e.preventDefault();
-        canvas.focus({ preventScroll: true });
+        if (e.pointerType !== 'touch') canvas.focus({ preventScroll: true });
         act();
       });
       canvas.addEventListener('keydown', function (e) {
