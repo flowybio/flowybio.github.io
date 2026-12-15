@@ -63,6 +63,9 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
       --canvas-border: rgba(255, 255, 255, 0.10);
       --overlay-bg: rgba(23, 25, 28, 0.5);
+      --press-fill: #202329;
+      --press-shadow: rgba(0, 0, 0, 0.42);
+      --press-light: rgba(255, 255, 255, 0.10);
       --game-ink: #f2f1ed;
       --game-obs: #8f9298;
       --game-line: rgba(255, 255, 255, 0.16);
@@ -101,6 +104,9 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.15));
       --canvas-border: rgba(255, 255, 255, 0.65);
       --overlay-bg: rgba(247, 246, 243, 0.42);
+      --press-fill: #f8f7f4;
+      --press-shadow: rgba(30, 32, 36, 0.16);
+      --press-light: rgba(255, 255, 255, 0.95);
       --game-ink: #2b2e33;
       --game-obs: #a3a6aa;
       --game-line: rgba(38, 40, 43, 0.14);
@@ -156,18 +162,25 @@
     .bg-press {
       position: fixed;
       z-index: -1;
-      width: 250px;
-      height: 250px;
+      width: 180px;
+      height: 180px;
       border-radius: 50%;
-      background:
-        radial-gradient(circle at 50% 46%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.5) 38%, rgba(255, 255, 255, 0) 70%);
-      box-shadow: 0 0 60px rgba(255, 255, 255, 0.12);
-      filter: blur(16px);
+      background: var(--press-fill);
+      box-shadow:
+        inset 0 12px 20px -7px var(--press-shadow),
+        inset 0 -12px 20px -9px var(--press-light);
+      -webkit-mask-image: radial-gradient(circle, #000 24%, transparent 68%);
+      mask-image: radial-gradient(circle, #000 24%, transparent 68%);
       opacity: 0;
-      transform: translate(-50%, -50%) scale(0.5);
-      transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.2, 0.7, 0.3, 1);
+      transform: translate(-50%, -50%) scale(0.6);
+      transition: opacity 0.24s ease, transform 0.34s cubic-bezier(0.2, 0.7, 0.3, 1);
       pointer-events: none;
       will-change: opacity, transform;
+    }
+    .bg-press.is-on {
+      opacity: 0.9;
+      transform: translate(-50%, -50%) scale(1);
+      transition-duration: 0.1s;
     }
     .bg-press.is-on {
       opacity: 0.9;
@@ -578,8 +591,36 @@
       var active = new Set();
 
       function show(e) {
+        var size = dimple.offsetWidth || 180;
+        var half = size / 2;
+        var left = e.clientX - half;
+        var top = e.clientY - half;
         dimple.style.left = e.clientX + 'px';
         dimple.style.top = e.clientY + 'px';
+
+        // вырезаем из пятна всё, что занято карточками, кнопкой темы и футером
+        var pts = [
+          '0px 0px', size + 'px 0px', size + 'px ' + size + 'px', '0px ' + size + 'px', '0px 0px'
+        ];
+        var hasHole = false;
+        var blockers = document.querySelectorAll('.card, .theme-toggle, footer');
+        for (var i = 0; i < blockers.length; i++) {
+          var r = blockers[i].getBoundingClientRect();
+          var x1 = Math.max(r.left, left);
+          var x2 = Math.min(r.right, left + size);
+          var y1 = Math.max(r.top, top);
+          var y2 = Math.min(r.bottom, top + size);
+          if (x2 <= x1 || y2 <= y1) continue;
+          hasHole = true;
+          var lx1 = (x1 - left).toFixed(1) + 'px';
+          var lx2 = (x2 - left).toFixed(1) + 'px';
+          var ly1 = (y1 - top).toFixed(1) + 'px';
+          var ly2 = (y2 - top).toFixed(1) + 'px';
+          // обход против часовой — при nonzero-правиле это вырез
+          pts.push(lx1 + ' ' + ly1, lx1 + ' ' + ly2, lx2 + ' ' + ly2, lx2 + ' ' + ly1, lx1 + ' ' + ly1);
+        }
+        dimple.style.clipPath = hasHole ? 'polygon(' + pts.join(', ') + ')' : '';
+
         dimple.classList.add('is-on');
       }
       function hide() {
