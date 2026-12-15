@@ -407,6 +407,7 @@
       background: var(--overlay-bg);
       backdrop-filter: blur(8px) saturate(120%);
       -webkit-backdrop-filter: blur(8px) saturate(120%);
+      pointer-events: none;
     }
     .overlay[hidden] { display: none; }
     .overlay-title {
@@ -433,6 +434,7 @@
       cursor: pointer;
       box-shadow: var(--shadow-btn);
       transition: transform 0.16s ease, background-color 0.16s ease;
+      pointer-events: auto;
     }
     .mini-btn:hover { transform: translateY(-1px); background: var(--action-hover); }
     .mini-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -521,7 +523,7 @@
       <header class="game-head">
         <div>
           <h2 class="game-title" id="game-title">Забег</h2>
-          <p class="game-hint" id="game-help">Пробел или тап — прыжок</p>
+          <p class="game-hint" id="game-help">Пробел, ↑ или тап — прыжок</p>
         </div>
         <div class="scores">
           <p class="score" id="score" aria-hidden="true">0</p>
@@ -699,8 +701,9 @@
       var targetPhase = 0;
       var toastTimer = null;
       var best = 0;
-      try { best = Number(localStorage.getItem('qcold-best')) || 0; } catch (e) { best = 0; }
+      try { best = Math.max(0, Math.floor(Number(localStorage.getItem('qcold-best')) || 0)); } catch (e) { best = 0; }
       bestEl.textContent = String(best);
+      var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
       var DAY = {
         skyTop: [250, 248, 243],
@@ -754,6 +757,7 @@
       }
 
       function resize() {
+        var oldGy = ground();
         var rect = canvas.getBoundingClientRect();
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
         W = rect.width;
@@ -761,11 +765,17 @@
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (mode !== 'running') {
-          if (mode === 'idle') reset();
-          else if (player.vy === 0) player.y = ground() - player.h;
-          draw();
+
+        // земля сдвинулась — двигаем кубик вместе с ней, чтобы он не телепортировался
+        var dg = ground() - oldGy;
+        if (mode === 'idle') {
+          reset();
+        } else {
+          player.y += dg;
+          if (mode === 'over') player.y = Math.min(player.y, ground() - player.h);
+          if (player.vy === 0) player.y = ground() - player.h;
         }
+        draw();
       }
 
       function reset() {
@@ -784,18 +794,23 @@
         scoreEl.textContent = '0';
       }
 
-      function start(focusCanvas) {
+      function start() {
         if (mode === 'running') return;
         reset();
         mode = 'running';
         overlay.hidden = true;
-        if (focusCanvas) canvas.focus({ preventScroll: true });
+        canvas.focus({ preventScroll: true });
         last = performance.now();
         requestAnimationFrame(loop);
       }
 
       function loop(t) {
         if (mode !== 'running') return;
+        if (!last || t <= last) {
+          last = t;
+          requestAnimationFrame(loop);
+          return;
+        }
         var dt = Math.min((t - last) / 16.67, 2.5);
         last = t;
         update(dt);
@@ -819,10 +834,14 @@
           }
         }
 
-        // плавный переход день ↔ ночь
+        // плавный переход день ↔ ночь (при reduced-motion — без анимации)
         if (phase !== targetPhase) {
-          phase += (targetPhase - phase) * Math.min(1, 0.04 * dt);
-          if (Math.abs(targetPhase - phase) < 0.004) phase = targetPhase;
+          if (reduceMotion && reduceMotion.matches) {
+            phase = targetPhase;
+          } else {
+            phase += (targetPhase - phase) * Math.min(1, 0.04 * dt);
+            if (Math.abs(targetPhase - phase) < 0.004) phase = targetPhase;
+          }
         }
 
         player.vy += 0.62 * dt;
@@ -857,6 +876,9 @@
 
       function gameOver() {
         mode = 'over';
+        phase = targetPhase;
+        if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+        if (toast) toast.classList.remove('is-visible');
         if (score > best) {
           best = score;
           try { localStorage.setItem('qcold-best', String(best)); } catch (e) {}
@@ -870,7 +892,7 @@
       }
 
       function jump() {
-        if (player.y >= ground() - player.h - 0.5) player.vy = -8.6;
+        if (player.y >= ground() - player.h - 0.5) player.vy = -9.2;
       }
 
       function act() {
@@ -905,16 +927,23 @@
         ctx.lineTo(W - 22, gy + 0.5);
         ctx.stroke();
 
+        // контур переключается на середине перехода, чтобы силуэты не растворялись
+        var edge = t < 0.5 ? DAY.ink : NIGHT.ink;
+
         ctx.fillStyle = css(mixColor(DAY.obs, NIGHT.obs, t));
+        ctx.strokeStyle = css(edge);
+        ctx.lineWidth = 2;
         for (var i = 0; i < obstacles.length; i++) {
           var o = obstacles[i];
           rr(o.x, gy - o.h, o.w, o.h, 4);
           ctx.fill();
+          ctx.stroke();
         }
 
         ctx.fillStyle = css(mixColor(DAY.ink, NIGHT.ink, t));
         rr(player.x, player.y, player.w, player.h, 7);
         ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = css(mixColor(DAY.dot, NIGHT.dot, t));
         ctx.beginPath();
@@ -924,10 +953,11 @@
 
       function drawStars(t, now) {
         ctx.fillStyle = '#f2f1ed';
+        var still = reduceMotion && reduceMotion.matches;
         for (var i = 0; i < 14; i++) {
           var sx = ((i * 73) % 97) / 97 * (W - 50) + 24;
           var sy = ((i * 41) % 43) / 43 * (H * 0.5) + 10;
-          var tw = 0.55 + 0.45 * Math.sin(now * 1.3 + i * 1.7);
+          var tw = still ? 0.55 : 0.55 + 0.45 * Math.sin(now * 1.3 + i * 1.7);
           ctx.globalAlpha = t * (0.2 + 0.4 * tw);
           ctx.beginPath();
           ctx.arc(sx, sy, i % 4 === 0 ? 1.3 : 0.9, 0, Math.PI * 2);
@@ -940,7 +970,7 @@
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(x, y);
-        ctx.rotate(now * 0.25);
+        if (!(reduceMotion && reduceMotion.matches)) ctx.rotate(now * 0.25);
 
         var halo = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.8);
         halo.addColorStop(0, 'rgba(233, 203, 148, 0.32)');
@@ -990,7 +1020,7 @@
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.rotate(now * 0.06);
+        if (!(reduceMotion && reduceMotion.matches)) ctx.rotate(now * 0.06);
         ctx.fillStyle = 'rgba(23, 25, 28, 0.10)';
         ctx.beginPath();
         ctx.arc(-r * 0.32, -r * 0.18, r * 0.24, 0, Math.PI * 2);
@@ -1019,18 +1049,38 @@
         ctx.closePath();
       }
 
-      overlayBtn.addEventListener('click', function (e) { start(e.detail === 0); });
+      overlayBtn.addEventListener('click', function () { start(); });
+
+      // прыжок по тапу, а не по касанию: свайп по канвасу листает страницу,
+      // не вызывая случайный прыжок
+      var tapStart = null;
       canvas.addEventListener('pointerdown', function (e) {
-        e.preventDefault();
+        if (e.button !== 0) return;
+        tapStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
         if (e.pointerType !== 'touch') canvas.focus({ preventScroll: true });
+      });
+      canvas.addEventListener('pointerup', function (e) {
+        if (!tapStart || e.pointerId !== tapStart.id) return;
+        var dx = e.clientX - tapStart.x;
+        var dy = e.clientY - tapStart.y;
+        tapStart = null;
+        if (dx * dx + dy * dy > 64) return;
         act();
       });
+      canvas.addEventListener('pointercancel', function () { tapStart = null; });
+
       canvas.addEventListener('keydown', function (e) {
+        if (e.repeat) return;
         if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') {
           e.preventDefault();
           act();
         }
       });
+
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) last = 0;
+      });
+
       if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
       window.addEventListener('resize', resize);
 
