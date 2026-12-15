@@ -597,17 +597,60 @@
         return el && el.closest && !el.closest('a, button, .card, canvas, .overlay, .leveltoast');
       }
 
-      // запоминаем прямоугольники карточек в координатах документа один раз
-      // на жест — без getBoundingClientRect и offsetWidth на каждом движении
+      // запоминаем прямоугольники карточек (и их скругление) в координатах
+      // документа один раз на жест — без чтения геометрии на каждом движении
       function cacheBlockers() {
         var nodes = document.querySelectorAll('.card, .theme-toggle, footer');
         var sx = window.pageXOffset || 0;
         var sy = window.pageYOffset || 0;
         blockers.length = 0;
         for (var i = 0; i < nodes.length; i++) {
-          var r = nodes[i].getBoundingClientRect();
-          blockers.push(r.left + sx, r.top + sy, r.right + sx, r.bottom + sy);
+          var el = nodes[i];
+          var r = el.getBoundingClientRect();
+          var w = r.width, h = r.height;
+          var cs = getComputedStyle(el);
+          var rad = cs.borderTopLeftRadius || '0px';
+          var radius = rad.indexOf('%') >= 0
+            ? Math.min(w, h) * parseFloat(rad) / 100
+            : (parseFloat(rad) || 0);
+          blockers.push({
+            l: r.left + sx,
+            t: r.top + sy,
+            r: r.right + sx,
+            b: r.bottom + sy,
+            rad: radius
+          });
         }
+      }
+
+      function arcPts(arr, cx, cy, a0, a1, r) {
+        for (var k = 1; k <= 4; k++) {
+          var a = a0 + (a1 - a0) * k / 4;
+          arr.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+        }
+      }
+
+      // добавляет контур скруглённого прямоугольника против часовой стрелки
+      function addHole(out, x1, y1, x2, y2, rad) {
+        var w = x2 - x1, h = y2 - y1;
+        var r = rad;
+        if (r > w / 2) r = w / 2;
+        if (r > h / 2) r = h / 2;
+        if (r < 0.5) {
+          out.push([x1, y1], [x1, y2], [x2, y2], [x2, y1]);
+          return;
+        }
+        var p = [];
+        p.push([x1 + r, y1]);
+        p.push([x2 - r, y1]);
+        arcPts(p, x2 - r, y1 + r, -Math.PI / 2, 0, r);
+        p.push([x2, y2 - r]);
+        arcPts(p, x2 - r, y2 - r, 0, Math.PI / 2, r);
+        p.push([x1 + r, y2]);
+        arcPts(p, x1 + r, y2 - r, Math.PI / 2, Math.PI, r);
+        p.push([x1, y1 + r]);
+        arcPts(p, x1 + r, y1 + r, Math.PI, Math.PI * 1.5, r);
+        for (var i = p.length - 1; i >= 0; i--) out.push(p[i]);
       }
 
       function apply() {
@@ -618,34 +661,30 @@
         var sy = window.pageYOffset || 0;
         var left = x - HALF;
         var top = y - HALF;
-        var boxRight = left + SIZE;
-        var boxBottom = top + SIZE;
-        var holes = '';
+        var pts = [];
         var count = 0;
 
-        for (var i = 0; i < blockers.length; i += 4) {
-          var x1 = blockers[i] - sx;
-          var y1 = blockers[i + 1] - sy;
-          var x2 = blockers[i + 2] - sx;
-          var y2 = blockers[i + 3] - sy;
-          if (x1 < left) x1 = left;
-          if (y1 < top) y1 = top;
-          if (x2 > boxRight) x2 = boxRight;
-          if (y2 > boxBottom) y2 = boxBottom;
-          if (x2 <= x1 || y2 <= y1) continue;
+        for (var i = 0; i < blockers.length; i++) {
+          var b = blockers[i];
+          var x1 = b.l - sx;
+          var y1 = b.t - sy;
+          var x2 = b.r - sx;
+          var y2 = b.b - sy;
+          if (x2 <= left || x1 >= left + SIZE || y2 <= top || y1 >= top + SIZE) continue;
           count++;
-          var lx1 = (x1 - left).toFixed(1);
-          var lx2 = (x2 - left).toFixed(1);
-          var ly1 = (y1 - top).toFixed(1);
-          var ly2 = (y2 - top).toFixed(1);
-          // обход против часовой — при nonzero-правиле это вырез
-          holes += ', ' + lx1 + 'px ' + ly1 + 'px, ' + lx1 + 'px ' + ly2 + 'px, ' +
-            lx2 + 'px ' + ly2 + 'px, ' + lx2 + 'px ' + ly1 + 'px, ' + lx1 + 'px ' + ly1 + 'px';
+          // координаты локальные для квадрата вмятины; контур может выходить
+          // за его пределы — лишнее всё равно не рисуется
+          addHole(pts, x1 - left, y1 - top, x2 - left, y2 - top, b.rad);
         }
 
-        var clip = count
-          ? 'polygon(0px 0px, ' + SIZE + 'px 0px, ' + SIZE + 'px ' + SIZE + 'px, 0px ' + SIZE + 'px, 0px 0px' + holes + ')'
-          : '';
+        var clip = '';
+        if (count) {
+          var holes = '';
+          for (var j = 0; j < pts.length; j++) {
+            holes += ', ' + pts[j][0].toFixed(1) + 'px ' + pts[j][1].toFixed(1) + 'px';
+          }
+          clip = 'polygon(0px 0px, ' + SIZE + 'px 0px, ' + SIZE + 'px ' + SIZE + 'px, 0px ' + SIZE + 'px, 0px 0px' + holes + ')';
+        }
         if (clip !== lastClip) {
           lastClip = clip;
           dimple.style.clipPath = clip;
@@ -993,23 +1032,35 @@
         ctx.lineTo(W - 22, gy + 0.5);
         ctx.stroke();
 
-        // контур переключается на середине перехода, чтобы силуэты не растворялись
-        var edge = t < 0.5 ? DAY.ink : NIGHT.ink;
+        // контур проявляется только в середине перехода день/ночь,
+        // чтобы столбики и кубик не растворялись в фоне; в обычном дне/ночи его нет
+        var edgeAlpha = Math.sin(Math.PI * t);
+        var edgeStyle = '';
+        if (edgeAlpha > 0.02) {
+          var edge = t < 0.5 ? DAY.ink : NIGHT.ink;
+          edgeStyle = 'rgba(' + edge[0] + ',' + edge[1] + ',' + edge[2] + ',' + edgeAlpha.toFixed(3) + ')';
+        }
 
         ctx.fillStyle = css(mixColor(DAY.obs, NIGHT.obs, t));
-        ctx.strokeStyle = css(edge);
-        ctx.lineWidth = 2;
         for (var i = 0; i < obstacles.length; i++) {
           var o = obstacles[i];
           rr(o.x, gy - o.h, o.w, o.h, 4);
           ctx.fill();
-          ctx.stroke();
+          if (edgeStyle) {
+            ctx.strokeStyle = edgeStyle;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
         }
 
         ctx.fillStyle = css(mixColor(DAY.ink, NIGHT.ink, t));
         rr(player.x, player.y, player.w, player.h, 7);
         ctx.fill();
-        ctx.stroke();
+        if (edgeStyle) {
+          ctx.strokeStyle = edgeStyle;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
 
         ctx.fillStyle = css(mixColor(DAY.dot, NIGHT.dot, t));
         ctx.beginPath();
