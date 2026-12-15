@@ -63,10 +63,10 @@
       --canvas-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015));
       --canvas-border: rgba(255, 255, 255, 0.10);
       --overlay-bg: rgba(23, 25, 28, 0.5);
-      --press-fill: #3d434d;
-      --press-glow: rgba(255, 255, 255, 0.35);
-      --press-shadow: rgba(0, 0, 0, 0.5);
-      --press-light: rgba(255, 255, 255, 0.22);
+      --press-fill: #4b525d;
+      --press-glow: rgba(255, 255, 255, 0.22);
+      --press-shadow: rgba(0, 0, 0, 0.38);
+      --press-light: rgba(255, 255, 255, 0.28);
     }
 
     html[data-theme="light"] {
@@ -100,9 +100,9 @@
       --canvas-border: rgba(255, 255, 255, 0.65);
       --overlay-bg: rgba(247, 246, 243, 0.42);
       --press-fill: #ffffff;
-      --press-glow: rgba(255, 255, 255, 0.6);
-      --press-shadow: rgba(30, 32, 36, 0.20);
-      --press-light: rgba(255, 255, 255, 0.95);
+      --press-glow: rgba(255, 255, 255, 0.55);
+      --press-shadow: rgba(30, 32, 36, 0.24);
+      --press-light: rgba(255, 255, 255, 1);
     }
 
     body {
@@ -668,8 +668,9 @@
       window.addEventListener('touchcancel', touchEnd);
 
       window.addEventListener('scroll', function () {
-        touchHeld = false;
-        held = false;
+        // при активном касании страница скроллится, а вмятина продолжает
+        // ехать за пальцем — прячем её только для колеса/скролла без касания
+        if (touchHeld || held) return;
         hide();
       }, { passive: true });
 
