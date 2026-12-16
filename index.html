@@ -68,13 +68,11 @@
       --press-shade: rgba(0, 0, 0, 0.10);
       --press-shadow: rgba(0, 0, 0, 0.30);
       --press-light: rgba(255, 255, 255, 0.95);
-      /* плашка neprivet — рекомендованное общение */
-      --neprivet-bg: rgba(255, 255, 255, 0.035);
-      --neprivet-border: rgba(255, 255, 255, 0.10);
-      --neprivet-bubble: rgba(255, 255, 255, 0.06);
-      --neprivet-bubble-line: rgba(255, 255, 255, 0.22);
-      --neprivet-muted: rgba(242, 241, 237, 0.42);
-      --neprivet-badge: #24282d;
+      /* картинка no meta, please — рекомендованное общение */
+      --nometa-bubble: rgba(255, 255, 255, 0.06);
+      --nometa-bubble-line: rgba(255, 255, 255, 0.22);
+      --nometa-muted: rgba(242, 241, 237, 0.42);
+      --nometa-badge: #24282d;
     }
 
     html[data-theme="light"] {
@@ -112,13 +110,11 @@
       --press-shade: rgba(0, 0, 0, 0.18);
       --press-shadow: rgba(0, 0, 0, 0.42);
       --press-light: rgba(255, 255, 255, 0.34);
-      /* плашка neprivet — рекомендованное общение */
-      --neprivet-bg: rgba(255, 255, 255, 0.35);
-      --neprivet-border: rgba(38, 40, 43, 0.10);
-      --neprivet-bubble: rgba(38, 40, 43, 0.05);
-      --neprivet-bubble-line: rgba(38, 40, 43, 0.22);
-      --neprivet-muted: rgba(38, 40, 43, 0.40);
-      --neprivet-badge: #fbfaf8;
+      /* картинка no meta, please — рекомендованное общение */
+      --nometa-bubble: rgba(38, 40, 43, 0.05);
+      --nometa-bubble-line: rgba(38, 40, 43, 0.22);
+      --nometa-muted: rgba(38, 40, 43, 0.40);
+      --nometa-badge: #fbfaf8;
     }
 
     body {
@@ -317,22 +313,19 @@
     .btn-primary .btn-sub { color: var(--action-sub); }
     .btn-primary .btn-arrow { color: var(--action-arrow); }
 
-    /* neprivet: плашка-подсказка перед кнопкой «Написать в Telegram» —
+    /* no meta, please: карточка-картинка о рекомендованном общении —
        два чата лесенкой, без текста сообщений, только силуэты */
-    .neprivet {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 10px 8px 16px;
+    .nometa { padding: 18px; }
+    .nometa-head { display: grid; gap: 3px; margin-bottom: 12px; }
+    .nometa-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .nometa-sub { margin: 0; font-size: 12.5px; color: var(--muted); }
+    .nometa-stage {
       border-radius: var(--r-sm);
-      border: 1px solid var(--neprivet-border);
-      background: var(--neprivet-bg);
+      border: 1px solid var(--canvas-border);
+      background: var(--canvas-bg);
+      padding: 8px 6px 4px;
     }
-    .neprivet-copy { display: grid; gap: 2px; min-width: 0; }
-    .neprivet-name { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.1; }
-    .neprivet-label { font-size: 12px; line-height: 1.25; color: var(--muted); }
-    .neprivet-art { flex: none; display: block; width: 95px; height: 50px; }
+    .nometa-art { display: block; width: 100%; height: auto; }
 
     .game { padding: 18px; }
     .game-head {
@@ -493,8 +486,8 @@
       .profile { padding: 18px; }
       .avatar { width: 60px; height: 60px; border-radius: 20px; font-size: 23px; }
       .who h1 { font-size: 22px; }
-      .neprivet { padding: 8px 8px 8px 14px; }
-      .neprivet-art { width: 86px; height: 46px; }
+      .nometa { padding: 14px; }
+      .nometa-stage { padding: 6px 4px 2px; }
       .canvas-wrap canvas { height: 158px; }
       .game { padding: 16px; }
     }
@@ -543,28 +536,6 @@
         </span>
         <span class="btn-arrow" aria-hidden="true">↗</span>
       </a>
-      <div class="neprivet">
-        <span class="neprivet-copy">
-          <span class="neprivet-name">neprivet</span>
-          <span class="neprivet-label">рекомендованное общение</span>
-        </span>
-        <svg class="neprivet-art" viewBox="0 0 136 72" role="img" aria-label="Лучше сразу описать мысль одним сообщением, чем писать только «привет»">
-          <!-- плохой чат: короткая пустая реплика и крестик -->
-          <path d="M17 28H43A15 15 0 0 1 58 43V47A15 15 0 0 1 43 62H32L11 71L17 62A15 15 0 0 1 2 47V43A15 15 0 0 1 17 28Z" fill="var(--neprivet-bubble)" stroke="var(--neprivet-bubble-line)" stroke-width="1" stroke-linejoin="round"/>
-          <rect x="17" y="42" width="16" height="4" rx="2" fill="var(--neprivet-muted)"/>
-          <circle cx="58" cy="27" r="8.5" fill="var(--neprivet-badge)" stroke="var(--neprivet-bubble-line)" stroke-width="1"/>
-          <path d="M55 24L61 30M61 24L55 30" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round"/>
-          <!-- хороший чат: человек, описанная мысль и галочка -->
-          <path d="M89 4H113A17 17 0 0 1 130 21V27A17 17 0 0 1 113 44H104L116 54L92 44H89A17 17 0 0 1 72 27V21A17 17 0 0 1 89 4Z" fill="var(--action)" stroke="var(--action-border)" stroke-width="1" stroke-linejoin="round"/>
-          <circle cx="89" cy="18" r="5.2" fill="var(--action-text)"/>
-          <path d="M78 36C78 29.4 83 25.8 89 25.8C95 25.8 100 29.4 100 36Z" fill="var(--action-text)"/>
-          <rect x="106" y="17.4" width="16" height="3.4" rx="1.7" fill="var(--action-sub)"/>
-          <rect x="106" y="24.4" width="11" height="3.4" rx="1.7" fill="var(--action-sub)"/>
-          <rect x="106" y="31.4" width="14" height="3.4" rx="1.7" fill="var(--action-sub)"/>
-          <circle cx="72" cy="46" r="8.5" fill="var(--neprivet-badge)" stroke="var(--neprivet-bubble-line)" stroke-width="1"/>
-          <path d="M68.2 46.2L70.9 48.9L76 43.4" fill="none" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
       <a class="btn" href="https://t.me/flowmost">
         <span class="btn-label">
           <span class="btn-title">Написать в Telegram</span>
@@ -573,6 +544,32 @@
         <span class="btn-arrow" aria-hidden="true">↗</span>
       </a>
     </nav>
+
+    <section class="card nometa" aria-labelledby="nometa-title">
+      <header class="nometa-head">
+        <h2 class="nometa-title" id="nometa-title">no meta, please</h2>
+        <p class="nometa-sub">рекомендованное общение</p>
+      </header>
+      <div class="nometa-stage">
+        <svg class="nometa-art" viewBox="0 0 320 136" role="img" aria-label="Плохо: вопросы о вопросе и прелюдии. Хорошо: сразу описать мысль одним сообщением.">
+          <!-- плохой чат: знак вопроса и крестик -->
+          <path d="M50 52H116A26 26 0 0 1 142 78V86A26 26 0 0 1 116 112H82L32 132L50 112A26 26 0 0 1 24 86V78A26 26 0 0 1 50 52Z" fill="var(--nometa-bubble)" stroke="var(--nometa-bubble-line)" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M67 75C67 67.5 73.3 62.5 81.5 62.5C89.7 62.5 96 67.5 96 75C96 81.6 89.4 84.2 86 89L86 92" fill="none" stroke="var(--nometa-muted)" stroke-width="5.2" stroke-linecap="round"/>
+          <circle cx="86" cy="100" r="3.4" fill="var(--nometa-muted)"/>
+          <circle cx="141" cy="50" r="17" fill="var(--nometa-badge)" stroke="var(--nometa-bubble-line)" stroke-width="2"/>
+          <path d="M135 44L147 56M147 44L135 56" fill="none" stroke="var(--muted)" stroke-width="3.4" stroke-linecap="round"/>
+          <!-- хороший чат: человек, описанная мысль и галочка -->
+          <path d="M194 14H266A30 30 0 0 1 296 44V64A30 30 0 0 1 266 94H237L264 116L209 94H194A30 30 0 0 1 164 64V44A30 30 0 0 1 194 14Z" fill="var(--action)" stroke="var(--action-border)" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="204" cy="43" r="11.5" fill="var(--action-text)"/>
+          <path d="M181 76C181 60.5 191.5 52.5 204 52.5C216.5 52.5 227 60.5 227 76Z" fill="var(--action-text)"/>
+          <rect x="245" y="39" width="36" height="7" rx="3.5" fill="var(--action-sub)"/>
+          <rect x="245" y="53" width="26" height="7" rx="3.5" fill="var(--action-sub)"/>
+          <rect x="245" y="67" width="32" height="7" rx="3.5" fill="var(--action-sub)"/>
+          <circle cx="166" cy="92" r="17" fill="var(--nometa-badge)" stroke="var(--nometa-bubble-line)" stroke-width="2"/>
+          <path d="M158.4 92.4L163.8 97.8L174 86.8" fill="none" stroke="var(--text)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </section>
 
     <section class="card game" aria-labelledby="game-title">
       <header class="game-head">
