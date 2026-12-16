@@ -1,0 +1,76 @@
+# Decisions
+
+## ADR-001: Keep HTML and CSS, move all behavior to Rust/WASM
+Status: accepted (2026-12-16)
+Context: The page is one static `index.html` with 25 KB of inline JavaScript: theme, dimple and
+the dino game. The visual is already accepted and must not change. A full Rust frontend would
+rebuild the DOM and put that visual at risk.
+Decision: `index.html` markup and CSS stay byte-identical except for the script tags. One
+Rust crate compiled to `wasm32-unknown-unknown` owns theme, dimple and game behavior.
+Consequences: Visual parity is checked against the current page; the JS logic is deleted at
+cut-over. The page keeps a tiny non-logic bootstrap for theme-before-paint and the wasm loader.
+
+## ADR-002: Bridge is wasm-bindgen, target web
+Status: accepted (2026-12-16)
+Context: Browser DOM and Canvas 2D are reached through `web-sys`; the runtime needs generated
+JS glue. There is no practical pure-wasm DOM access.
+Decision: Build with `wasm-bindgen --target web`. Generated glue is committed under `wasm/`.
+The only handwritten JS is a one-line theme bootstrap and a loader that calls `init()`.
+Consequences: No npm build step on the page. A browser without WebAssembly is unsupported.
+
+## ADR-003: Equivalence bar
+Status: accepted (2026-12-16)
+Context: The user requires the same functions and the same visual.
+Decision: The existing 52 jsdom checks must pass against the wasm build, and Canvas 2D operation
+logs for theme, dimple and game drawing must match the current implementation. Float comparisons
+for trigonometric star twinkle allow 1e-12. No intentional visual changes.
+Consequences: The old inline scripts stay in git history as reference; string-only checks that
+inspect JS source are replaced by checks of the Rust source.
+
+## ADR-004: One cut-over, old commit for rollback
+Status: accepted (2026-12-16)
+Context: The site is live on GitHub Pages and deploys from `main`.
+Decision: Deploy once, after all parity checks pass. The pre-port commit is the rollback.
+Consequences: No partially ported page in production.
+
+## ADR-005: rust-anything for the pure core; DOM layer by hand
+Status: accepted (2026-12-16)
+Context: `rust-anything` records behavior through napi in Node. DOM and Canvas objects cannot
+cross that bridge. The speed-relevant, testable part is the pure math: color mixing, speed,
+score, phases, physics, collision, spawn geometry, dimple geometry, star field.
+Decision: Extract those formulas into `rust/original/src/core.js` with JSDoc types, bridge them
+with rust-anything (napi), record, port `src/port.rs`, diff and gate. The wasm crate reuses the
+gated Rust functions; DOM event wiring and Canvas calls are written directly with `web-sys`.
+Consequences: Every speed-relevant formula has recorded cases. DOM behavior is proven by the
+jsdom suite and Canvas operation logs.
+
+## ADR-006: Time and randomness enter the core as arguments
+Status: accepted (2026-12-16)
+Context: Recorded cases cannot replay `Math.random()` or `performance.now()` unless pinned, and
+pinned values must not ship.
+Decision: Pure core functions take `now`, `dt`, and random draws as ordinary `f64` arguments.
+The wasm game supplies `performance.now()` and `Math.random()` at the edge.
+Consequences: The core has no clock or RNG dependency; recordings are deterministic.
+
+## ADR-007: Hashed wasm asset, stable loader
+Status: accepted (2026-12-16)
+Context: GitHub Pages caches assets for about 10 minutes; a stale wasm next to new HTML would
+break the page.
+Decision: The build writes `wasm/flowmostbio-<sha8>.wasm`, a generated `wasm/loader.js` that
+initializes that exact file, and updates the `loader.js?v=<sha8>` query in `index.html`.
+Consequences: Each deploy loads its matching wasm; old assets can stay cached harmlessly.
+
+## ADR-008: No player-visible change from perf work
+Status: accepted (2026-12-16)
+Context: The user asked for speed, not a redesign.
+Decision: Optimizations may remove allocations and JS boundary calls, but frame output, timing
+curves, colors and text stay as recorded. Any visual or timing change needs a separate decision.
+Consequences: Benchmarks report the measured difference; they do not justify drifting behavior.
+
+## ADR-009: jsdom tests run the same wasm binary
+Status: accepted (2026-12-16)
+Context: jsdom does not execute module scripts, and the production glue is a module.
+Decision: Tests build a second `--target no-modules` glue from the same raw wasm and evaluate it
+inside the jsdom window; the `.wasm` bytes are byte-identical to the deployed asset.
+Consequences: The 52 checks and the Canvas op-log parity run against the shipped binary, while
+production keeps the module loader.

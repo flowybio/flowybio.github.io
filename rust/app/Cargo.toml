@@ -1,0 +1,45 @@
+[package]
+name = "flowmostbio-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.130"
+js-sys = "=0.3.107"
+web-sys = { version = "=0.3.107", features = [
+  "Window",
+  "Document",
+  "Element",
+  "HtmlElement",
+  "HtmlCanvasElement",
+  "CanvasRenderingContext2d",
+  "CanvasGradient",
+  "CssStyleDeclaration",
+  "DomTokenList",
+  "DomRect",
+  "Event",
+  "EventTarget",
+  "CustomEvent",
+  "PointerEvent",
+  "TouchEvent",
+  "Touch",
+  "TouchList",
+  "KeyboardEvent",
+  "MouseEvent",
+  "Storage",
+  "MediaQueryList",
+  "ResizeObserver",
+  "Performance",
+  "NodeList",
+  "AddEventListenerOptions"
+] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

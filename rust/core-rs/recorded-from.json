@@ -1,0 +1,66 @@
+{
+  "unit": "src/core.js",
+  "files": 1,
+  "fingerprint": "839b9ea16163e9fd",
+  "file_sha256": {
+    "src/core.js": "25c62d47f5a7526e4c2d1a6e7a8705cc48c153cda3a95134888e9494a260ee40"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": 1e-12,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null,
+    "localtime": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": "en_US.UTF-8"
+  },
+  "cases": 4138,
+  "cases_hash": "7aa46ba65bd549f0",
+  "coverage": {
+    "lines": 303,
+    "reached": 303,
+    "files": [
+      {
+        "file": "src/core.js",
+        "lines": 303,
+        "reached": 303,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 4138,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/core.js"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v26.13.1",
+    "v8": "14.6.202.34-node.40",
+    "icu": "79.1",
+    "unicode": "18.0",
+    "tz": "2026e",
+    "cldr": "49.0",
+    "intl_locale": "en-US"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "rust/core-rs",
+      "--float-tolerance",
+      "1e-12"
+    ],
+    "cwd": "../.."
+  }
+}
