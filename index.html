@@ -68,10 +68,11 @@
       --press-shade: rgba(0, 0, 0, 0.10);
       --press-shadow: rgba(0, 0, 0, 0.30);
       --press-light: rgba(255, 255, 255, 0.95);
-      /* картинка no meta, please — рекомендованное общение */
-      --nometa-bubble: rgba(255, 255, 255, 0.06);
-      --nometa-bubble-line: rgba(255, 255, 255, 0.22);
-      --nometa-muted: rgba(242, 241, 237, 0.42);
+      /* картинка NoMetaPlse.t.me — два открытых чата */
+      --nometa-window: rgba(255, 255, 255, 0.035);
+      --nometa-line: rgba(255, 255, 255, 0.20);
+      --nometa-bubble: rgba(255, 255, 255, 0.11);
+      --nometa-muted: rgba(242, 241, 237, 0.52);
       --nometa-badge: #24282d;
     }
 
@@ -110,10 +111,11 @@
       --press-shade: rgba(0, 0, 0, 0.18);
       --press-shadow: rgba(0, 0, 0, 0.42);
       --press-light: rgba(255, 255, 255, 0.34);
-      /* картинка no meta, please — рекомендованное общение */
-      --nometa-bubble: rgba(38, 40, 43, 0.05);
-      --nometa-bubble-line: rgba(38, 40, 43, 0.22);
-      --nometa-muted: rgba(38, 40, 43, 0.40);
+      /* картинка NoMetaPlse.t.me — два открытых чата */
+      --nometa-window: rgba(255, 255, 255, 0.72);
+      --nometa-line: rgba(38, 40, 43, 0.18);
+      --nometa-bubble: rgba(38, 40, 43, 0.09);
+      --nometa-muted: rgba(38, 40, 43, 0.46);
       --nometa-badge: #fbfaf8;
     }
 
@@ -313,11 +315,20 @@
     .btn-primary .btn-sub { color: var(--action-sub); }
     .btn-primary .btn-arrow { color: var(--action-arrow); }
 
-    /* no meta, please: карточка-картинка о рекомендованном общении —
-       два чата лесенкой, без текста сообщений, только силуэты */
+    /* NoMetaPlse.t.me: карточка-картинка о рекомендованном общении —
+       два открытых чата как в Telegram, без текста сообщений, только силуэты */
     .nometa { padding: 18px; }
     .nometa-head { display: grid; gap: 3px; margin-bottom: 12px; }
     .nometa-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .nometa-link {
+      color: inherit;
+      text-decoration: none;
+      padding-bottom: 1px;
+      border-bottom: 1px solid var(--control-border-hover);
+      transition: border-color 0.18s ease;
+    }
+    .nometa-link:hover { border-color: currentColor; }
+    .nometa-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
     .nometa-sub { margin: 0; font-size: 12.5px; color: var(--muted); }
     .nometa-stage {
       border-radius: var(--r-sm);
@@ -547,27 +558,50 @@
 
     <section class="card nometa" aria-labelledby="nometa-title">
       <header class="nometa-head">
-        <h2 class="nometa-title" id="nometa-title">no meta, please</h2>
+        <h2 class="nometa-title" id="nometa-title"><a class="nometa-link" href="https://t.me/NoMetaPlse" target="_blank" rel="noopener">NoMetaPlse.t.me</a></h2>
         <p class="nometa-sub">рекомендованное общение</p>
       </header>
       <div class="nometa-stage">
-        <svg class="nometa-art" viewBox="0 0 320 136" role="img" aria-label="Плохо: вопросы о вопросе и прелюдии. Хорошо: сразу описать мысль одним сообщением.">
-          <!-- плохой чат: знак вопроса и крестик -->
-          <path d="M50 52H116A26 26 0 0 1 142 78V86A26 26 0 0 1 116 112H82L32 132L50 112A26 26 0 0 1 24 86V78A26 26 0 0 1 50 52Z" fill="var(--nometa-bubble)" stroke="var(--nometa-bubble-line)" stroke-width="2" stroke-linejoin="round"/>
-          <path d="M67 75C67 67.5 73.3 62.5 81.5 62.5C89.7 62.5 96 67.5 96 75C96 81.6 89.4 84.2 86 89L86 92" fill="none" stroke="var(--nometa-muted)" stroke-width="5.2" stroke-linecap="round"/>
-          <circle cx="86" cy="100" r="3.4" fill="var(--nometa-muted)"/>
-          <circle cx="141" cy="50" r="17" fill="var(--nometa-badge)" stroke="var(--nometa-bubble-line)" stroke-width="2"/>
-          <path d="M135 44L147 56M147 44L135 56" fill="none" stroke="var(--muted)" stroke-width="3.4" stroke-linecap="round"/>
-          <!-- хороший чат: человек, описанная мысль и галочка -->
-          <path d="M194 14H266A30 30 0 0 1 296 44V64A30 30 0 0 1 266 94H237L264 116L209 94H194A30 30 0 0 1 164 64V44A30 30 0 0 1 194 14Z" fill="var(--action)" stroke="var(--action-border)" stroke-width="2" stroke-linejoin="round"/>
-          <circle cx="204" cy="43" r="11.5" fill="var(--action-text)"/>
-          <path d="M181 76C181 60.5 191.5 52.5 204 52.5C216.5 52.5 227 60.5 227 76Z" fill="var(--action-text)"/>
-          <rect x="245" y="39" width="36" height="7" rx="3.5" fill="var(--action-sub)"/>
-          <rect x="245" y="53" width="26" height="7" rx="3.5" fill="var(--action-sub)"/>
-          <rect x="245" y="67" width="32" height="7" rx="3.5" fill="var(--action-sub)"/>
-          <circle cx="166" cy="92" r="17" fill="var(--nometa-badge)" stroke="var(--nometa-bubble-line)" stroke-width="2"/>
-          <path d="M158.4 92.4L163.8 97.8L174 86.8" fill="none" stroke="var(--text)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <svg class="nometa-art" viewBox="0 0 352 190" role="img" aria-label="Два открытых чата: в первом много коротких сообщений и крестик, во втором одно большое сообщение и галочка.">
+  <!-- чат 1: много коротких сообщений -->
+  <rect x="10" y="14" width="148" height="162" rx="18" fill="var(--nometa-window)" stroke="var(--nometa-line)" stroke-width="1.5"/>
+  <circle cx="32" cy="29" r="9" fill="var(--nometa-line)"/>
+  <rect x="47" y="23" width="54" height="5" rx="2.5" fill="var(--nometa-muted)"/>
+  <rect x="47" y="32.5" width="34" height="4" rx="2" fill="var(--nometa-line)"/>
+  <path d="M11 44H157" stroke="var(--nometa-line)" stroke-width="1"/>
+  <rect x="90" y="52" width="56" height="15" rx="8" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <rect x="100" y="57.75" width="32" height="3.5" rx="1.75" fill="var(--nometa-muted)"/>
+  <rect x="108" y="71" width="38" height="15" rx="8" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <rect x="118" y="76.75" width="14" height="3.5" rx="1.75" fill="var(--nometa-muted)"/>
+  <rect x="84" y="90" width="62" height="15" rx="8" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <rect x="94" y="95.75" width="38" height="3.5" rx="1.75" fill="var(--nometa-muted)"/>
+  <rect x="102" y="109" width="44" height="15" rx="8" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <rect x="112" y="114.75" width="20" height="3.5" rx="1.75" fill="var(--nometa-muted)"/>
+  <rect x="94" y="128" width="52" height="15" rx="8" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <rect x="104" y="133.75" width="28" height="3.5" rx="1.75" fill="var(--nometa-muted)"/>
+  <rect x="20" y="152" width="104" height="14" rx="7" fill="none" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <circle cx="140" cy="159" r="7.5" fill="var(--nometa-bubble)" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <path d="M140 162V156M137.6 158.4L140 156L142.4 158.4" fill="none" stroke="var(--nometa-muted)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="157" cy="17" r="15" fill="var(--nometa-badge)" stroke="var(--nometa-line)" stroke-width="2"/>
+  <path d="M152.4 12.4L161.6 21.6M161.6 12.4L152.4 21.6" fill="none" stroke="var(--muted)" stroke-width="3.1" stroke-linecap="round"/>
+
+  <!-- чат 2: одно большое сообщение -->
+  <rect x="182" y="14" width="148" height="162" rx="18" fill="var(--nometa-window)" stroke="var(--nometa-line)" stroke-width="1.5"/>
+  <circle cx="204" cy="29" r="9" fill="var(--nometa-line)"/>
+  <rect x="219" y="23" width="54" height="5" rx="2.5" fill="var(--nometa-muted)"/>
+  <rect x="219" y="32.5" width="34" height="4" rx="2" fill="var(--nometa-line)"/>
+  <path d="M183 44H329" stroke="var(--nometa-line)" stroke-width="1"/>
+  <rect x="196" y="54" width="122" height="84" rx="16" fill="var(--action)" stroke="var(--action-border)" stroke-width="1"/>
+  <rect x="208" y="72.5" width="90" height="6.5" rx="3.25" fill="var(--action-sub)"/>
+  <rect x="208" y="86" width="74" height="6.5" rx="3.25" fill="var(--action-sub)"/>
+  <rect x="208" y="99.5" width="82" height="6.5" rx="3.25" fill="var(--action-sub)"/>
+  <rect x="208" y="113" width="60" height="6.5" rx="3.25" fill="var(--action-sub)"/>
+  <rect x="192" y="152" width="104" height="14" rx="7" fill="none" stroke="var(--nometa-line)" stroke-width="1.2"/>
+  <circle cx="312" cy="159" r="7.5" fill="var(--action)"/>
+  <path d="M312 162V156M309.6 158.4L312 156L314.4 158.4" fill="none" stroke="var(--action-text)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="329" cy="17" r="15" fill="var(--nometa-badge)" stroke="var(--nometa-line)" stroke-width="2"/>
+  <path d="M322.3 17.4L327.1 22.1L336.1 12.4" fill="none" stroke="var(--text)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
       </div>
     </section>
 
