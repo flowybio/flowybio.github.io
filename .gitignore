@@ -2,3 +2,6 @@ rust/app/target/
 rust/core-rs/target/
 rust/core-rs/core_rs.node
 rust/core-rs/.rust-anything/tmp/
+bot/admin_config.json
+__pycache__/
+*.pyc

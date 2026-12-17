@@ -11,7 +11,7 @@ changing the visual. HTML and CSS stay as they are. Decisions: `DECISIONS.md`.
 | U4 game | done | `rust/app/src/game.rs` | jsdom checks + Canvas ops |
 | U5 site integration | done | `index.html`, `wasm/` | 52/52 checks on wasm |
 | U6 deploy | done | GitHub Pages | live suite with cache buster |
-| U7 visit bot | prepared | `bot/worker.js`, `bot/beacon.js`, `bot/worker.test.mjs`, `bot/README.md` | 16 Node tests; Worker not deployed yet |
+| U7 visit bot | done | `bot/worker.js`, `bot/beacon.js`, `bot/admin_gui.py`, `bot/worker.test.mjs`, `bot/README.md` | 37 Node tests + Python API tests; Worker deployed on Cloudflare, KV `ADMINS`, webhook set; beacon v=2 live |
 
 Parity: HEAD's inline JS and the wasm page produce identical Canvas 2D op logs
 (31 dimple, 20 base, 2,369 game operations) and identical DOM state.

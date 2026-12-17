@@ -1,10 +1,9 @@
 // Маяк визита: один POST на Cloudflare Worker после загрузки страницы.
-// Пока ENDPOINT пустой — скрипт ничего не делает. После деплоя воркера
-// впишите сюда его адрес с /hit, например 'https://flowmostbio-bot.<account>.workers.dev/hit',
-// и обновите версию в index.html (bot/beacon.js?v=1 -> v=2).
+// Если ENDPOINT пустой — скрипт ничего не делает. При смене адреса воркера
+// обновите версию в index.html (bot/beacon.js?v=2 -> v=3).
 (() => {
   'use strict';
-  const ENDPOINT = '';
+  const ENDPOINT = 'https://flowmostbio-bot.maritydmanuck.workers.dev/hit';
 
   if (!ENDPOINT) return;
 
