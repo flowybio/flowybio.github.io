@@ -25,8 +25,9 @@ Bot API, а журнал отдаёт веб-панели. Токен бота �
 | --- | --- |
 | `worker.js` | Cloudflare Worker: визиты, журнал, VPN-детектор, Telegram-вебхук, админ-API, API панели |
 | `beacon.js` | маяк для сайта (один POST на `/hit` после загрузки страницы) |
-| `admin_gui.py` | Python GUI (tkinter) создателя: Telegram-админы и доступы в веб-панель |
-| `admin_config.json` | локальный конфиг GUI (`worker_url`, `admin_key`), в git не попадает |
+| `admin_cli.py` | консольная панель создателя (stdlib, без GUI и X11): доступы в веб-панель и Telegram-админы |
+| `admin_gui.py` | необязательный tkinter-GUI создателя (нужен X11/Termux:X11), те же действия |
+| `admin_config.json` | локальный конфиг CLI/GUI (`worker_url`, `admin_key`), в git не попадает |
 | `panel/index.html`, `panel/panel.js` | веб-панель админов: вход по логину/паролю и журнал визитов |
 | `worker.test.mjs` | тесты Worker, маяка и статические проверки панели: `node --test bot/worker.test.mjs` |
 | `wrangler.toml` | конфиг для деплоя через wrangler (KV-привязка `ADMINS`) |
@@ -142,34 +143,43 @@ npx wrangler secret put ADMIN_KEY
 npx wrangler secret put WEBHOOK_SECRET
 ```
 
-## GUI создателя
+## Консольная панель создателя (без GUI и X11)
+
+Основной инструмент создателя — `bot/admin_cli.py`. Нужен только Python 3 (стандартная
+библиотека), работает прямо в Termux или любом терминале, без tkinter и X11:
 
 ```sh
-python bot/admin_gui.py
+python bot/admin_cli.py
 ```
 
-На компьютере обычно достаточно стандартного Python 3 (с tkinter). На Termux:
-`pkg install python python-tkinter termux-x11-nightly` (репозиторий `x11-repo`) + приложение
-Termux:X11, запуск в графическом окружении:
+Открывается меню: создать доступ в веб-панель, список доступов, сбросить пароль, удалить доступ,
+список/добавить/удалить Telegram-админов, посмотреть «Ожидают». При создании/сбросе пароля логин
+и пароль печатаются в терминале; пароль дополнительно копируется в буфер обмена Termux
+(`termux-clipboard-set`).
+
+Можно и одной командой:
 
 ```sh
-termux-x11 :0 -ac &
-DISPLAY=:0 python ~/flowmostbio-site/bot/admin_gui.py
+python bot/admin_cli.py account create                 # авто-логин admin-xxxxxxxx
+python bot/admin_cli.py account create mom --name Мама
+python bot/admin_cli.py account list
+python bot/admin_cli.py account reset mom              # новый пароль, старые сессии завершаются
+python bot/admin_cli.py account remove mom
+python bot/admin_cli.py admin list
+python bot/admin_cli.py admin add 123456789 @nick
+python bot/admin_cli.py admin remove 123456789
+python bot/admin_cli.py pending
+python bot/admin_cli.py panel                          # ссылка на веб-панель
 ```
 
-В окне два раздела (вкладки):
+Адрес воркера и ключ берутся из `bot/admin_config.json` рядом со скриптом (в git не коммитится);
+можно переопределить через `--url` / `--key` или переменные `QCOLD_BOT_URL` / `QCOLD_BOT_KEY`.
 
-- **Telegram-админы** — список получателей уведомлений, форма добавления (числовой Telegram ID,
-  имя необязательно), список «Ожидают» (двойной клик подставляет ID и имя в форму), удаление.
-- **Веб-панель** — список доступов (логин, имя, создан, последний вход), кнопки «Создать доступ»,
-  «Сбросить пароль», «Удалить доступ». При создании/сбросе пароля открывается окно с логином и
-  паролем и кнопками копирования (пароль показывается один раз).
-  Пустой логин — сгенерируется автоматически (`admin-xxxxxxxx`); свой логин: 3–32 символа
-  (латиница, цифры, `.`, `-`, `_`).
+### GUI (необязательно)
 
-Адрес воркера и ключ берутся из `bot/admin_config.json` рядом со скриптом (в git не коммитится).
-Если запускаешь GUI на другом устройстве — скопируй туда `admin_config.json` или введи адрес и
-ключ вручную в поле «Подключение к воркеру» и нажми «Сохранить».
+`bot/admin_gui.py` (tkinter) умеет то же самое в окне (вкладки «Telegram-админы» и «Веб-панель»),
+но требует графическое окружение: на Termux — приложение Termux:X11 и `pkg install python-tkinter`,
+на компьютере — Python с Tk. Если не хочется возиться с X11 — он не нужен, пользуйся `admin_cli.py`.
 
 ## Веб-панель админов
 
@@ -202,7 +212,7 @@ curl -i -X POST 'https://<worker>/hit' \
 5 секунд с того же IP вернёт `204` без второго сообщения. Запрос с чужим `Origin` получит `403`.
 
 - Тесты: `node --test bot/worker.test.mjs` (45 тестов: Worker, журнал, VPN, аккаунты, вход,
-  панель) и `python -m py_compile bot/admin_gui.py`.
+  панель), `python -m py_compile bot/admin_cli.py bot/admin_gui.py`.
 
 ## Замечания
 

@@ -111,3 +111,13 @@ SHA-256 от соли и пароля, срок 7 дней) и помечает 
 плашку «⚠ VPN». Аккаунты панели создаёт/сбрасывает/удаляет только GUI через `/admin/accounts/*`.
 Consequences: визуал главной страницы не меняется; `/api/*` доступен с Origin сайта; VPN —
 предупреждение по имени провайдера, а не факт; бесплатный лимит KV — 1000 записей визитов/день.
+
+## ADR-013: Консольная панель создателя вместо обязательного GUI
+Status: accepted (2026-12-17)
+Context: визуальный tkinter-GUI на Termux требует Termux:X11 и установки APK; владельцу нужен
+способ создавать доступы в веб-панель прямо из терминала.
+Decision: добавить `bot/admin_cli.py` (только stdlib: argparse, urllib, json) — интерактивное
+меню и подкоманды `account create|list|reset|remove`, `admin list|add|remove`, `pending`, `panel`.
+Тот же админ-API `/admin/*`, пароль копируется в буфер Termux через `termux-clipboard-set`.
+`admin_gui.py` остаётся необязательным.
+Consequences: для управления ботом и доступами не нужны tkinter и X11; Worker не меняется.
