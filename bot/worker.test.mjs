@@ -15,16 +15,33 @@ let ipSeq = 0;
 
 const nextIp = () => `203.0.113.${++ipSeq}`;
 
-function makeEnv({ admins = [OWNER], pending = [], ADMINS, ...overrides } = {}) {
-  const store = new Map([
-    ['admins', JSON.stringify(admins)],
-    ['pending', JSON.stringify(pending)],
-  ]);
-  const kv = ADMINS !== undefined ? ADMINS : {
+function makeKv(initial = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
     store,
     async get(key) { return store.has(key) ? store.get(key) : null; },
     async put(key, value) { store.set(key, String(value)); },
+    async delete(key) { store.delete(key); },
+    async list({ prefix = '', limit = 1000, cursor } = {}) {
+      const names = [...store.keys()].filter((k) => k.startsWith(prefix)).sort();
+      const start = cursor ? Number(cursor) : 0;
+      const max = Math.max(1, Math.min(1000, Number(limit) || 1000));
+      const page = names.slice(start, start + max);
+      const done = start + page.length >= names.length;
+      return {
+        keys: page.map((name) => ({ name })),
+        list_complete: done,
+        cursor: done ? undefined : String(start + page.length),
+      };
+    },
   };
+}
+
+function makeEnv({ admins = [OWNER], pending = [], ADMINS, ...overrides } = {}) {
+  const kv = ADMINS !== undefined ? ADMINS : makeKv({
+    admins: JSON.stringify(admins),
+    pending: JSON.stringify(pending),
+  });
   return {
     BOT_TOKEN: TOKEN,
     ADMIN_KEY,
@@ -111,6 +128,15 @@ function webhookRequest(update, { secret = WEBHOOK_SECRET } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (secret !== null) headers['X-Telegram-Bot-Api-Secret-Token'] = secret;
   return makeRequest({ method: 'POST', path: '/telegram', headers, body: JSON.stringify(update) });
+}
+
+function apiRequest(method, path, { token, body, origin = ORIGIN, ip } = {}) {
+  const headers = {};
+  if (origin) headers.Origin = origin;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (ip) headers['CF-Connecting-IP'] = ip;
+  return makeRequest({ method, path, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
 function messageUpdate({ id = 900001, username = 'stranger', first_name = 'Вася', chatId = id, text = '/start' } = {}) {
@@ -675,4 +701,348 @@ test('beacon: свой referrer не отправляется, prerender ждё�
   listeners[0].fn();
   assert.equal(calls.length, 1);
   assert.equal(JSON.parse(calls[0].init.body).ref, '');
+});
+
+// --- Журнал визитов, VPN-детектор и веб-панель ---
+
+test('VPN-детектор: помечает VPN/хостинг и не трогает обычных провайдеров', async (t) => {
+  const calls = mockTelegram(t);
+  const env = makeEnv();
+  const cases = [
+    ['M247 Europe SRL', 'VPN/хостинг-провайдер'],
+    ['DigitalOcean, LLC', 'облако/хостинг'],
+    ['NordVPN', 'NordVPN'],
+    ['Hetzner Online GmbH', 'облако/хостинг'],
+    ['Best VPN Provider Ltd', 'VPN/хостинг (название провайдера)'],
+    ['Rostelecom', false],
+    ['MTS PJSC', false],
+    ['', false],
+  ];
+  for (const [org, expected] of cases) {
+    const req = visit({ cf: { asOrganization: org } });
+    assert.equal((await worker.fetch(req, env)).status, 204);
+    const text = calls.at(-1).body.text;
+    if (expected === false) {
+      assert.ok(!text.includes('VPN/хостинг:'), org);
+    } else {
+      assert.ok(
+        text.includes(`⚠️ <b>VPN/хостинг:</b> похоже — ${org} — ${expected}`),
+        `${org} -> ${text}`,
+      );
+    }
+  }
+  const visits = [...env.ADMINS.store.entries()]
+    .filter(([key]) => key.startsWith('visit:'))
+    .map(([, raw]) => JSON.parse(raw));
+  const m247 = visits.find((v) => v.provider === 'M247 Europe SRL');
+  assert.equal(m247.vpn, true);
+  assert.equal(m247.vpnReason, 'M247 Europe SRL — VPN/хостинг-провайдер');
+  const mts = visits.find((v) => v.provider === 'MTS PJSC');
+  assert.equal(mts.vpn, false);
+  assert.equal(mts.vpnReason, '');
+  const moscow = visits.find((v) => v.provider === 'Rostelecom');
+  assert.equal(moscow.vpn, false);
+  const empty = visits.find((v) => v.provider === '');
+  assert.equal(empty.vpn, false);
+});
+
+test('журнал: визит сохраняется в KV даже без администраторов', async (t) => {
+  freezeNow(t, Date.UTC(2026, 11, 17, 9, 0, 0));
+  const calls = mockTelegram(t);
+  const env = makeEnv({ admins: [] });
+  const ip = nextIp();
+  assert.equal((await worker.fetch(visit({ ip, body: { path: '/solo' } }), env)).status, 204);
+  assert.equal(calls.length, 0);
+  const entries = [...env.ADMINS.store.entries()].filter(([key]) => key.startsWith('visit:'));
+  assert.equal(entries.length, 1);
+  assert.match(entries[0][0], /^visit:\d{15}:[a-f0-9]{8}$/);
+  const saved = JSON.parse(entries[0][1]);
+  assert.equal(saved.path, '/solo');
+  assert.equal(saved.ip, ip);
+  assert.equal(saved.dateKey, '2026-12-17');
+  assert.equal(saved.geo, 'Россия, Sverdlovsk Oblast, Yekaterinburg');
+});
+
+test('веб-панель: создание доступа, вход, журнал по датам, выход', async (t) => {
+  let now = Date.UTC(2026, 11, 17, 9, 0, 0);
+  Date.now = () => now;
+  t.after(() => { Date.now = realNow; });
+  mockTelegram(t);
+  const env = makeEnv();
+
+  assert.equal((await worker.fetch(visit({
+    ip: nextIp(),
+    body: { path: '/old', ref: 'https://t.me/flowmosty', lang: 'ru-RU', screen: '1920x1080' },
+    cf: { country: 'RU', region: 'Moscow', city: 'Moscow', asOrganization: 'Rostelecom' },
+  }), env)).status, 204);
+
+  now += 10 * 60 * 1000;
+  assert.equal((await worker.fetch(visit({
+    ip: nextIp(),
+    body: { path: '/new', ref: '', lang: 'en-US', screen: '412x915' },
+    cf: { country: 'DE', region: 'Hesse', city: 'Frankfurt', asOrganization: 'M247 Europe SRL' },
+  }), env)).status, 204);
+
+  const createdRes = await worker.fetch(adminRequest('POST', '/admin/accounts/create', {
+    body: { login: 'Owner.Web', name: 'Владелец' },
+  }), env);
+  assert.equal(createdRes.status, 200);
+  const created = await createdRes.json();
+  assert.equal(created.ok, true);
+  assert.equal(created.account.login, 'owner.web');
+  assert.equal(created.account.name, 'Владелец');
+  assert.equal(created.password.length, 18);
+  assert.equal(created.accounts.length, 1);
+  assert.equal(created.accounts[0].hash, undefined);
+  assert.equal(created.accounts[0].salt, undefined);
+  assert.ok(!env.ADMINS.store.get('accounts').includes(created.password));
+
+  const badLogin = await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: 'owner.web', password: 'wrong-password' },
+  }), env);
+  assert.equal(badLogin.status, 401);
+
+  const loginRes = await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: 'OWNER.WEB', password: created.password },
+  }), env);
+  assert.equal(loginRes.status, 200);
+  assert.equal(loginRes.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  assert.equal(loginRes.headers.get('Cache-Control'), 'no-store');
+  const session = await loginRes.json();
+  assert.equal(session.ok, true);
+  assert.match(session.token, /^[a-f0-9]{64}$/);
+  assert.equal(session.login, 'owner.web');
+  assert.equal(session.name, 'Владелец');
+  assert.ok(Date.parse(session.expiresAt) > now);
+
+  const me = await worker.fetch(apiRequest('GET', '/api/me', { token: session.token }), env);
+  assert.equal(me.status, 200);
+  assert.deepEqual(await me.json(), { ok: true, login: 'owner.web', name: 'Владелец' });
+
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/visits'), env)).status, 401);
+
+  now += 60 * 1000;
+  const visitsRes = await worker.fetch(apiRequest('GET', '/api/visits', { token: session.token }), env);
+  assert.equal(visitsRes.status, 200);
+  assert.equal(visitsRes.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  const data = await visitsRes.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.tz, 'Asia/Yekaterinburg');
+  assert.equal(data.visits.length, 2);
+  assert.equal(data.visits[0].path, '/new');
+  assert.equal(data.visits[0].vpn, true);
+  assert.ok(data.visits[0].vpnReason.includes('M247 Europe SRL'));
+  assert.equal(data.visits[0].dateKey, '2026-12-17');
+  assert.equal(data.visits[0].dateLabel, '17.12.2026');
+  assert.equal(data.visits[0].time, '14:10:00');
+  assert.equal(data.visits[0].when, '17.12.2026, 14:10:00');
+  assert.equal(data.visits[0].geo, 'Германия, Hesse, Frankfurt');
+  assert.equal(data.visits[0].provider, 'M247 Europe SRL');
+  assert.equal(data.visits[0].lang, 'en-US');
+  assert.equal(data.visits[0].screen, '412x915');
+  assert.equal(data.visits[1].path, '/old');
+  assert.equal(data.visits[1].vpn, false);
+  assert.equal(data.visits[1].time, '14:00:00');
+  assert.equal(data.visits[1].ref, 'https://t.me/flowmosty');
+  assert.ok(Date.parse(data.generatedAt) > now);
+
+  const limited = await (await worker.fetch(apiRequest('GET', '/api/visits?limit=1', { token: session.token }), env)).json();
+  assert.equal(limited.visits.length, 1);
+  assert.equal(limited.visits[0].path, '/new');
+
+  const storedAccounts = JSON.parse(env.ADMINS.store.get('accounts'));
+  assert.ok(storedAccounts[0].lastLoginAt);
+
+  const logout = await worker.fetch(apiRequest('POST', '/api/logout', { token: session.token }), env);
+  assert.equal(logout.status, 200);
+  assert.deepEqual(await logout.json(), { ok: true });
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: session.token }), env)).status, 401);
+});
+
+test('админ-API: аккаунты панели — авто-логин, валидация, сброс пароля, удаление', async (t) => {
+  mockTelegram(t);
+  const env = makeEnv();
+
+  assert.equal((await worker.fetch(adminRequest('GET', '/admin/accounts', { key: '' }), env)).status, 401);
+  assert.equal((await worker.fetch(adminRequest('GET', '/admin/accounts', { key: 'wrong' }), env)).status, 401);
+
+  const autoRes = await worker.fetch(adminRequest('POST', '/admin/accounts/create', { body: { name: 'Друг' } }), env);
+  assert.equal(autoRes.status, 200);
+  const auto = await autoRes.json();
+  assert.match(auto.account.login, /^admin-[a-f0-9]{8}$/);
+  assert.equal(auto.account.name, 'Друг');
+  assert.equal(auto.password.length, 18);
+  assert.equal(auto.accounts.length, 1);
+  assert.equal(auto.accounts[0].hash, undefined);
+  assert.equal(auto.accounts[0].salt, undefined);
+
+  const bad = await worker.fetch(adminRequest('POST', '/admin/accounts/create', { body: { login: 'ab' } }), env);
+  assert.equal(bad.status, 400);
+  assert.equal((await bad.json()).error, 'invalid login');
+
+  const dup = await worker.fetch(adminRequest('POST', '/admin/accounts/create', {
+    body: { login: auto.account.login.toUpperCase() },
+  }), env);
+  assert.equal(dup.status, 409);
+  assert.equal((await dup.json()).error, 'login exists');
+
+  const login1 = await (await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: auto.account.login, password: auto.password },
+  }), env)).json();
+  assert.equal(login1.ok, true);
+  const token1 = login1.token;
+
+  const resetRes = await worker.fetch(adminRequest('POST', '/admin/accounts/reset', {
+    body: { login: auto.account.login },
+  }), env);
+  assert.equal(resetRes.status, 200);
+  const reset = await resetRes.json();
+  assert.equal(reset.ok, true);
+  assert.equal(reset.account.login, auto.account.login);
+  assert.notEqual(reset.password, auto.password);
+  assert.equal(reset.password.length, 18);
+
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: token1 }), env)).status, 401);
+  assert.equal((await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: auto.account.login, password: auto.password },
+  }), env)).status, 401);
+
+  const login2Res = await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: auto.account.login, password: reset.password },
+  }), env);
+  assert.equal(login2Res.status, 200);
+  const token2 = (await login2Res.json()).token;
+
+  const listRes = await worker.fetch(adminRequest('GET', '/admin/accounts'), env);
+  assert.equal(listRes.status, 200);
+  const list = await listRes.json();
+  assert.equal(list.ok, true);
+  assert.equal(list.accounts.length, 1);
+  assert.equal(list.accounts[0].login, auto.account.login);
+  assert.equal(list.accounts[0].name, 'Друг');
+  assert.ok(list.accounts[0].createdAt);
+  assert.ok(list.accounts[0].lastLoginAt);
+  assert.equal(list.accounts[0].hash, undefined);
+
+  const removedRes = await worker.fetch(adminRequest('POST', '/admin/accounts/remove', {
+    body: { login: auto.account.login },
+  }), env);
+  assert.equal(removedRes.status, 200);
+  const removed = await removedRes.json();
+  assert.equal(removed.ok, true);
+  assert.deepEqual(removed.accounts, []);
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: token2 }), env)).status, 401);
+  assert.equal((await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: auto.account.login, password: reset.password },
+  }), env)).status, 401);
+
+  const missingReset = await worker.fetch(adminRequest('POST', '/admin/accounts/reset', {
+    body: { login: 'nobody' },
+  }), env);
+  assert.equal(missingReset.status, 404);
+  assert.equal((await missingReset.json()).error, 'account not found');
+});
+
+test('веб-панель: CORS preflight, 404 и защита /api/*', async (t) => {
+  mockTelegram(t);
+  const env = makeEnv();
+  const pre = await worker.fetch(makeRequest({
+    method: 'OPTIONS',
+    path: '/api/login',
+    headers: {
+      Origin: ORIGIN,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'Content-Type',
+    },
+  }), env);
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+  assert.equal(pre.headers.get('Access-Control-Allow-Methods'), 'GET, POST, OPTIONS');
+  assert.equal(pre.headers.get('Access-Control-Allow-Headers'), 'Authorization, Content-Type');
+
+  const bad = await worker.fetch(makeRequest({
+    method: 'OPTIONS',
+    path: '/api/login',
+    headers: { Origin: 'https://evil.example' },
+  }), env);
+  assert.equal(bad.status, 403);
+  assert.equal(bad.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/visits', { origin: 'https://evil.example' }), env)).status, 401);
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: 'deadbeef' }), env)).status, 401);
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/unknown'), env)).status, 404);
+
+  const badLogin = await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: 'nobody', password: 'x' },
+    ip: '198.51.100.77',
+  }), env);
+  assert.equal(badLogin.status, 401);
+  assert.deepEqual(await badLogin.json(), { ok: false, error: 'Неверный логин или пароль' });
+
+  const malformed = await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: 123, password: { x: 1 } },
+    ip: '198.51.100.78',
+  }), env);
+  assert.equal(malformed.status, 401);
+});
+
+test('веб-панель: после 10 неудачных попыток входа — 429', async (t) => {
+  mockTelegram(t);
+  const env = makeEnv();
+  const created = await (await worker.fetch(adminRequest('POST', '/admin/accounts/create', {
+    body: { login: 'throttle', name: '' },
+  }), env)).json();
+  const ip = '198.51.100.42';
+  for (let i = 0; i < 10; i++) {
+    const res = await worker.fetch(apiRequest('POST', '/api/login', {
+      ip,
+      body: { login: 'throttle', password: `wrong-${i}` },
+    }), env);
+    assert.equal(res.status, 401, `attempt ${i + 1}`);
+  }
+  const blocked = await worker.fetch(apiRequest('POST', '/api/login', {
+    ip,
+    body: { login: 'throttle', password: created.password },
+  }), env);
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).error, 'Слишком много попыток входа. Попробуйте позже.');
+});
+
+test('веб-панель: сессия с истёкшим сроком не принимается', async (t) => {
+  let now = Date.UTC(2026, 11, 17, 9, 0, 0);
+  Date.now = () => now;
+  t.after(() => { Date.now = realNow; });
+  mockTelegram(t);
+  const env = makeEnv();
+  const created = await (await worker.fetch(adminRequest('POST', '/admin/accounts/create', {
+    body: { login: 'expiring', name: '' },
+  }), env)).json();
+  const login = await (await worker.fetch(apiRequest('POST', '/api/login', {
+    body: { login: 'expiring', password: created.password },
+  }), env)).json();
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: login.token }), env)).status, 200);
+  now += 8 * 24 * 60 * 60 * 1000;
+  assert.equal((await worker.fetch(apiRequest('GET', '/api/me', { token: login.token }), env)).status, 401);
+});
+
+// --- Веб-панель (статические проверки) ---
+
+const panelHtml = fs.readFileSync(new URL('../panel/index.html', import.meta.url), 'utf8');
+const panelJs = fs.readFileSync(new URL('../panel/panel.js', import.meta.url), 'utf8');
+
+test('панель: все id из panel.js есть в index.html, API совпадает с маяком', () => {
+  const ids = [...panelJs.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
+  assert.ok(ids.length > 15);
+  for (const id of new Set(ids)) {
+    assert.ok(panelHtml.includes(`id="${id}"`), `в index.html нет id="${id}"`);
+  }
+  const endpoint = beaconSource.match(/const ENDPOINT = '([^']+)'/)[1];
+  const origin = new URL(endpoint).origin;
+  assert.ok(panelJs.includes(`const API = '${origin}';`));
+  assert.ok(panelHtml.includes('panel.js?v=1'));
+  assert.ok(panelHtml.includes('qcold-theme'));
+  assert.ok(panelHtml.includes('noindex'));
+  assert.ok(panelJs.includes("const TOKEN_KEY = 'qcold-panel-token'"));
+  assert.ok(panelJs.includes("const THEME_KEY = 'qcold-theme'"));
+  assert.ok(!panelJs.includes('innerHTML'));
 });

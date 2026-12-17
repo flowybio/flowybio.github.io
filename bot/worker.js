@@ -1,12 +1,13 @@
-// Cloudflare Worker: принимает маяк визита с сайта, рассылает уведомления
-// администраторам в Telegram и обслуживает вебхук бота + админ-API для GUI.
+// Cloudflare Worker: принимает маяк визита с сайта, пишет журнал визитов,
+// рассылает уведомления администраторам в Telegram, обслуживает вебхук бота,
+// админ-API для Python-GUI создателя и API веб-панели администраторов.
 //
 // Секреты (Settings -> Variables and Secrets):
 //   BOT_TOKEN, ADMIN_KEY, WEBHOOK_SECRET
 // Переменные:
 //   OWNER_TZ (по умолчанию Asia/Yekaterinburg),
 //   ALLOWED_ORIGIN (по умолчанию https://flowybio.github.io)
-// KV-привязка: ADMINS (списки администраторов и ожидающих).
+// KV-привязка: ADMINS (админы, ожидающие, аккаунты панели, сессии, журнал визитов).
 // Подробности: bot/README.md.
 
 const DEFAULT_ORIGIN = 'https://flowybio.github.io';
@@ -14,9 +15,40 @@ const DEFAULT_TZ = 'Asia/Yekaterinburg';
 const MAX_BODY = 2048;
 const MAX_ADMIN_BODY = 4096;
 const MAX_PENDING = 30;
+const MAX_VISITS = 500;
 const DUP_WINDOW_MS = 5000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LOGIN_MAX_FAILS = 10;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
 const KV_ADMINS = 'admins';
 const KV_PENDING = 'pending';
+const KV_ACCOUNTS = 'accounts';
+const VISIT_PREFIX = 'visit:';
+const SESSION_PREFIX = 'sess:';
+
+// Эвристика «похоже на VPN / прокси / хостинг» по названию провайдера (AS organization).
+// Cloudflare не отдаёт готовый флаг VPN, поэтому это именно предупреждение, а не приговор.
+const VPN_PATTERNS = [
+  [/\b(?:nordvpn|nord vpn|tefincom)\b/i, 'NordVPN'],
+  [/\b(?:expressvpn|express vpn)\b/i, 'ExpressVPN'],
+  [/\b(?:proton\s?vpn|proton\s?ag)\b/i, 'Proton VPN'],
+  [/\b(?:mullvad)\b/i, 'Mullvad VPN'],
+  [/\b(?:private internet access|pia\s?vpn)\b/i, 'PIA VPN'],
+  [/\b(?:surfshark)\b/i, 'Surfshark'],
+  [/\b(?:cyberghost)\b/i, 'CyberGhost'],
+  [/\b(?:windscribe)\b/i, 'Windscribe'],
+  [/\b(?:ipvanish)\b/i, 'IPVanish'],
+  [/\b(?:hotspot shield|anchorfree)\b/i, 'Hotspot Shield'],
+  [/\b(?:tunnelbear)\b/i, 'TunnelBear'],
+  [/\b(?:hide\.?me)\b/i, 'Hide.me'],
+  [/\b(?:purevpn)\b/i, 'PureVPN'],
+  [/\b(?:vyprvpn|golden frog)\b/i, 'VyprVPN'],
+  [/\b(?:azirevpn|ivpn|perfect privacy|ovpn|torguard|airvpn|astrill|psiphon|lantern)\b/i, 'VPN-провайдер'],
+  [/\b(?:m247|datacamp|clouvider|zenlayer|cdn77|g-?core|stormwall|ddos-?guard|aeza|pq hosting|stark industries|vdsina|hyperhost|ishosting|rt-serv|first server|itldc|3xk)\b/i, 'VPN/хостинг-провайдер'],
+  [/\b(?:cloudflare warp)\b/i, 'Cloudflare WARP'],
+  [/\b(?:digitalocean|hetzner|ovh|scaleway|online s\.a\.s|amazon|aws|google cloud|google llc|microsoft|azure|oracle|linode|akamai|alibaba|tencent|contabo|vultr|choopa|constant company|leaseweb|selectel|timeweb|beget)\b/i, 'облако/хостинг'],
+  [/\b(?:vpn|proxy|hosting|datacenter|data center|dedicated|vps|vds|colo(?:cation)?)\b/i, 'VPN/хостинг (название провайдера)'],
+];
 
 export default {
   async fetch(request, env = {}) {
@@ -26,87 +58,122 @@ export default {
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
       return handleAdmin(request, env, url);
     }
-
-    const allowed = String(env.ALLOWED_ORIGIN || DEFAULT_ORIGIN)
-      .split(',').map((s) => s.trim()).filter(Boolean);
-    const origin = request.headers.get('Origin') || '';
-    const originAllowed = allowed.includes(origin);
-    const cors = {
-      'Access-Control-Allow-Origin': originAllowed ? origin : (allowed[0] || DEFAULT_ORIGIN),
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-      'Access-Control-Max-Age': '86400',
-      'Vary': 'Origin',
-    };
-    const reply = (status, text = null) => new Response(text, { status, headers: cors });
-
-    if (request.method === 'OPTIONS') return originAllowed ? reply(204) : reply(403, 'forbidden');
-    if (url.pathname === '/health') return reply(200, 'ok');
-    if (url.pathname !== '/hit') return reply(404, 'not found');
-    if (request.method !== 'POST') return reply(405, 'method not allowed');
-    if (!originAllowed) return reply(403, 'forbidden');
-    if (!env.BOT_TOKEN) return reply(500, 'not configured');
-
-    const declared = Number(request.headers.get('Content-Length') || 0);
-    if (declared > MAX_BODY) return reply(413, 'too large');
-
-    let body = {};
-    try {
-      const text = await request.text();
-      if (text.length > MAX_BODY) return reply(413, 'too large');
-      if (text) {
-        const parsed = JSON.parse(text);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
-      }
-    } catch {
-      body = {};
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      return handleApi(request, env, url);
     }
-
-    const cf = request.cf || {};
-    const ip = request.headers.get('CF-Connecting-IP') || '—';
-    const ua = request.headers.get('User-Agent') || '';
-    const nowMs = Date.now();
-
-    // Грубая защита от дублей при быстром reload (в пределах одного isolate).
-    const seen = (globalThis.__seen ??= new Map());
-    if (seen.size > 500) for (const [k, v] of seen) if (nowMs - v > 60_000) seen.delete(k);
-    const last = seen.get(ip) || 0;
-    if (nowMs - last < DUP_WINDOW_MS) return reply(204);
-    seen.set(ip, nowMs);
-
-    const admins = await readAdmins(env);
-    if (!admins.length) return reply(204);
-
-    const tz = env.OWNER_TZ || DEFAULT_TZ;
-    const when = formatTime(nowMs, tz);
-    const geo = formatGeo(cf);
-    const browser = parseUA(ua);
-    const path = clean(body.path, 200) || '/';
-    const ref = clean(body.ref, 300);
-    const local = [clean(body.lang, 40), clean(body.screen, 40)].filter(Boolean).join(' · ');
-    const provider = clean(cf.asOrganization, 120);
-
-    const lines = [
-      '🔔 <b>Новый визит на сайт</b>',
-      `🕒 <b>Когда:</b> ${esc(when)} (${esc(tz)})`,
-      `🌍 <b>Регион:</b> ${esc(geo)}`,
-      `📡 <b>IP:</b> <code>${esc(ip)}</code>${provider ? ` · ${esc(provider)}` : ''}`,
-      `🧭 <b>Браузер:</b> ${esc(browser)}`,
-      `📄 <b>Страница:</b> ${esc(path)}${ref ? ` · откуда: ${esc(ref)}` : ' · прямой заход'}`,
-    ];
-    if (local) lines.push(`⚙️ ${esc(local)}`);
-    const text = lines.join('\n');
-
-    const results = await Promise.all(admins.map((admin) => tgApi(env, 'sendMessage', {
-      chat_id: admin.id,
-      text,
-      parse_mode: 'HTML',
-      link_preview_options: { is_disabled: true },
-    })));
-    if (!results.some((r) => r.ok)) return reply(502, 'telegram error');
-    return reply(204);
+    return handleBeacon(request, env, url);
   },
 };
+
+async function handleBeacon(request, env, url) {
+  const allowed = String(env.ALLOWED_ORIGIN || DEFAULT_ORIGIN)
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = request.headers.get('Origin') || '';
+  const originAllowed = allowed.includes(origin);
+  const cors = {
+    'Access-Control-Allow-Origin': originAllowed ? origin : (allowed[0] || DEFAULT_ORIGIN),
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+  const reply = (status, text = null) => new Response(text, { status, headers: cors });
+
+  if (request.method === 'OPTIONS') return originAllowed ? reply(204) : reply(403, 'forbidden');
+  if (url.pathname === '/health') return reply(200, 'ok');
+  if (url.pathname !== '/hit') return reply(404, 'not found');
+  if (request.method !== 'POST') return reply(405, 'method not allowed');
+  if (!originAllowed) return reply(403, 'forbidden');
+  if (!env.BOT_TOKEN) return reply(500, 'not configured');
+
+  const declared = Number(request.headers.get('Content-Length') || 0);
+  if (declared > MAX_BODY) return reply(413, 'too large');
+
+  let body = {};
+  try {
+    const text = await request.text();
+    if (text.length > MAX_BODY) return reply(413, 'too large');
+    if (text) {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+    }
+  } catch {
+    body = {};
+  }
+
+  const cf = request.cf || {};
+  const ip = request.headers.get('CF-Connecting-IP') || '—';
+  const ua = request.headers.get('User-Agent') || '';
+  const nowMs = Date.now();
+
+  // Грубая защита от дублей при быстром reload (в пределах одного isolate).
+  const seen = (globalThis.__seen ??= new Map());
+  if (seen.size > 500) for (const [k, v] of seen) if (nowMs - v > 60_000) seen.delete(k);
+  const last = seen.get(ip) || 0;
+  if (nowMs - last < DUP_WINDOW_MS) return reply(204);
+  seen.set(ip, nowMs);
+
+  const tz = env.OWNER_TZ || DEFAULT_TZ;
+  const time = localTime(nowMs, tz);
+  const path = clean(body.path, 200) || '/';
+  const ref = clean(body.ref, 300);
+  const lang = clean(body.lang, 40);
+  const screen = clean(body.screen, 40);
+  const provider = clean(cf.asOrganization, 120);
+  const geo = formatGeo(cf);
+  const browser = parseUA(ua);
+  const vpn = detectVpn(cf);
+
+  const visit = {
+    id: randomHex(4),
+    ts: nowMs,
+    iso: new Date(nowMs).toISOString(),
+    dateKey: time.dateKey,
+    dateLabel: time.dateLabel,
+    time: time.time,
+    when: time.when,
+    tz,
+    ip,
+    geo,
+    country: clean(cf.country, 8),
+    provider,
+    asn: clean(String(cf.asn ?? ''), 16),
+    org: provider,
+    browser,
+    path,
+    ref,
+    lang,
+    screen,
+    vpn: vpn.vpn,
+    vpnReason: vpn.reason,
+  };
+  await storeVisit(env, visit);
+
+  const admins = await readAdmins(env);
+  if (!admins.length) return reply(204);
+
+  const local = [lang, screen].filter(Boolean).join(' · ');
+  const lines = [
+    '🔔 <b>Новый визит на сайт</b>',
+    `🕒 <b>Когда:</b> ${esc(time.when)} (${esc(tz)})`,
+    `🌍 <b>Регион:</b> ${esc(geo)}`,
+    `📡 <b>IP:</b> <code>${esc(ip)}</code>${provider ? ` · ${esc(provider)}` : ''}`,
+    `🧭 <b>Браузер:</b> ${esc(browser)}`,
+    `📄 <b>Страница:</b> ${esc(path)}${ref ? ` · откуда: ${esc(ref)}` : ' · прямой заход'}`,
+  ];
+  if (local) lines.push(`⚙️ ${esc(local)}`);
+  if (vpn.vpn) lines.push(`⚠️ <b>VPN/хостинг:</b> похоже — ${esc(vpn.reason)}`);
+  const text = lines.join('\n');
+
+  const results = await Promise.all(admins.map((admin) => tgApi(env, 'sendMessage', {
+    chat_id: admin.id,
+    text,
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+  })));
+  if (!results.some((r) => r.ok)) return reply(502, 'telegram error');
+  return reply(204);
+}
 
 async function handleAdmin(request, env, url) {
   const json = (status, data) => new Response(JSON.stringify(data), {
@@ -182,6 +249,196 @@ async function handleAdmin(request, env, url) {
     return json(200, { ok: true, result: result.data?.result ?? null });
   }
 
+  // --- аккаунты веб-панели (создаёт только создатель через GUI) ---
+
+  if (route === '/accounts' && request.method === 'GET') {
+    const accounts = await readAccounts(env);
+    return json(200, { ok: true, accounts: accounts.map(publicAccount) });
+  }
+
+  if (route === '/accounts/create' && request.method === 'POST') {
+    const body = (await readJsonBody(request, MAX_ADMIN_BODY)) || {};
+    const accounts = await readAccounts(env);
+    let login = '';
+    if (body.login !== undefined && String(body.login).trim() !== '') {
+      login = normalizeLogin(body.login);
+      if (!login) return json(400, { ok: false, error: 'invalid login' });
+      if (accounts.some((a) => a.login === login)) {
+        return json(409, { ok: false, error: 'login exists' });
+      }
+    } else {
+      login = generateLogin(accounts);
+    }
+    const name = clean(body.name, 64);
+    const password = generatePassword(18);
+    const salt = randomHex(16);
+    const hash = await hashPassword(password, salt);
+    const account = {
+      login,
+      name,
+      salt,
+      hash,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: '',
+    };
+    const next = [...accounts, account];
+    await kvPutJson(env.ADMINS, KV_ACCOUNTS, next);
+    return json(200, {
+      ok: true,
+      account: publicAccount(account),
+      password,
+      accounts: next.map(publicAccount),
+    });
+  }
+
+  if (route === '/accounts/remove' && request.method === 'POST') {
+    const body = await readJsonBody(request, MAX_ADMIN_BODY);
+    if (!body) return json(400, { ok: false, error: 'bad json' });
+    const login = normalizeLogin(body.login);
+    if (!login) return json(400, { ok: false, error: 'invalid login' });
+    const accounts = await readAccounts(env);
+    const next = accounts.filter((a) => a.login !== login);
+    await kvPutJson(env.ADMINS, KV_ACCOUNTS, next);
+    await revokeSessions(env, login);
+    return json(200, { ok: true, accounts: next.map(publicAccount) });
+  }
+
+  if (route === '/accounts/reset' && request.method === 'POST') {
+    const body = await readJsonBody(request, MAX_ADMIN_BODY);
+    if (!body) return json(400, { ok: false, error: 'bad json' });
+    const login = normalizeLogin(body.login);
+    if (!login) return json(400, { ok: false, error: 'invalid login' });
+    const accounts = await readAccounts(env);
+    const existing = accounts.find((a) => a.login === login);
+    if (!existing) return json(404, { ok: false, error: 'account not found' });
+    const password = generatePassword(18);
+    const salt = randomHex(16);
+    const hash = await hashPassword(password, salt);
+    const updated = { ...existing, salt, hash };
+    const next = accounts.map((a) => (a.login === login ? updated : a));
+    await kvPutJson(env.ADMINS, KV_ACCOUNTS, next);
+    await revokeSessions(env, login);
+    return json(200, {
+      ok: true,
+      account: publicAccount(updated),
+      password,
+      accounts: next.map(publicAccount),
+    });
+  }
+
+  return json(404, { ok: false, error: 'not found' });
+}
+
+async function handleApi(request, env, url) {
+  const allowed = String(env.ALLOWED_ORIGIN || DEFAULT_ORIGIN)
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  const origin = request.headers.get('Origin') || '';
+  const originAllowed = allowed.includes(origin);
+  const cors = {
+    'Access-Control-Allow-Origin': originAllowed ? origin : (allowed[0] || DEFAULT_ORIGIN),
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+  };
+  const json = (status, data) => new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...cors,
+    },
+  });
+
+  if (request.method === 'OPTIONS') {
+    return originAllowed ? new Response(null, { status: 204, headers: cors }) : json(403, { ok: false, error: 'forbidden' });
+  }
+  if (!env.ADMINS) return json(500, { ok: false, error: 'ADMINS KV is not configured' });
+
+  const route = url.pathname.slice('/api'.length) || '/';
+
+  if (route === '/login' && request.method === 'POST') {
+    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    const now = Date.now();
+    const attempts = (globalThis.__loginAttempts ??= new Map());
+    const entry = attempts.get(ip) || { count: 0, since: now };
+    if (now - entry.since > LOGIN_WINDOW_MS) {
+      entry.count = 0;
+      entry.since = now;
+    }
+    if (entry.count >= LOGIN_MAX_FAILS) {
+      return json(429, { ok: false, error: 'Слишком много попыток входа. Попробуйте позже.' });
+    }
+
+    const body = await readJsonBody(request, MAX_ADMIN_BODY);
+    if (!body) return json(400, { ok: false, error: 'Некорректный запрос' });
+    const login = normalizeLogin(body.login);
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    let account = null;
+    let valid = false;
+    if (login && password && password.length <= 128) {
+      const accounts = await readAccounts(env);
+      account = accounts.find((a) => a.login === login) || null;
+      if (account) {
+        const hash = await hashPassword(password, account.salt);
+        valid = safeEqual(hash, account.hash);
+      }
+    }
+    if (!valid || !account) {
+      entry.count += 1;
+      attempts.set(ip, entry);
+      return json(401, { ok: false, error: 'Неверный логин или пароль' });
+    }
+
+    attempts.delete(ip);
+    const token = randomHex(32);
+    const exp = now + SESSION_TTL_MS;
+    await kvPutJson(env.ADMINS, `${SESSION_PREFIX}${token}`, { login: account.login, exp });
+    try {
+      const accounts = await readAccounts(env);
+      const updated = accounts.map((a) => (
+        a.login === account.login ? { ...a, lastLoginAt: new Date(now).toISOString() } : a
+      ));
+      await kvPutJson(env.ADMINS, KV_ACCOUNTS, updated);
+    } catch {}
+    return json(200, {
+      ok: true,
+      token,
+      login: account.login,
+      name: account.name,
+      expiresAt: new Date(exp).toISOString(),
+    });
+  }
+
+  if (route === '/logout' && request.method === 'POST') {
+    const token = bearerToken(request);
+    if (token) {
+      try { await env.ADMINS.delete(`${SESSION_PREFIX}${token}`); } catch {}
+    }
+    return json(200, { ok: true });
+  }
+
+  if (route === '/me' && request.method === 'GET') {
+    const auth = await apiAuth(request, env);
+    if (!auth) return json(401, { ok: false, error: 'unauthorized' });
+    return json(200, { ok: true, login: auth.account.login, name: auth.account.name });
+  }
+
+  if (route === '/visits' && request.method === 'GET') {
+    const auth = await apiAuth(request, env);
+    if (!auth) return json(401, { ok: false, error: 'unauthorized' });
+    const rawLimit = Number(url.searchParams.get('limit') || 200);
+    const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 200, 1), MAX_VISITS);
+    const visits = await readVisits(env, limit);
+    return json(200, {
+      ok: true,
+      visits,
+      tz: env.OWNER_TZ || DEFAULT_TZ,
+      generatedAt: new Date().toISOString(),
+    });
+  }
+
   return json(404, { ok: false, error: 'not found' });
 }
 
@@ -245,6 +502,24 @@ async function handleTelegram(request, env) {
   return json(200, { ok: true });
 }
 
+async function apiAuth(request, env) {
+  const token = bearerToken(request);
+  if (!token) return null;
+  const sess = await kvGetJson(env.ADMINS, `${SESSION_PREFIX}${token}`);
+  if (!sess || typeof sess !== 'object' || typeof sess.login !== 'string') return null;
+  if (!(Number(sess.exp) > Date.now())) return null;
+  const accounts = await readAccounts(env);
+  const account = accounts.find((a) => a.login === sess.login);
+  if (!account) return null;
+  return { account, token };
+}
+
+function bearerToken(request) {
+  const auth = request.headers.get('Authorization') || '';
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : '';
+}
+
 async function tgApi(env, method, payload) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
@@ -278,6 +553,137 @@ function normalizeId(value) {
   if (value === null || value === undefined) return '';
   const s = String(value).trim();
   return /^[1-9]\d{4,19}$/.test(s) ? s : '';
+}
+
+function normalizeLogin(value) {
+  const s = String(value ?? '').trim().toLowerCase();
+  return /^[a-z0-9._-]{3,32}$/.test(s) ? s : '';
+}
+
+function publicAccount(account) {
+  return {
+    login: account.login,
+    name: account.name || '',
+    createdAt: account.createdAt || '',
+    lastLoginAt: account.lastLoginAt || '',
+  };
+}
+
+async function readAccounts(env) {
+  let list = await kvGetJson(env.ADMINS, KV_ACCOUNTS, []);
+  if (!Array.isArray(list)) list = [];
+  const out = [];
+  for (const a of list) {
+    if (!a || typeof a !== 'object') continue;
+    const login = normalizeLogin(a.login);
+    if (!login || typeof a.salt !== 'string' || typeof a.hash !== 'string') continue;
+    out.push({
+      login,
+      name: clean(a.name, 64),
+      salt: a.salt,
+      hash: a.hash,
+      createdAt: clean(a.createdAt, 40),
+      lastLoginAt: clean(a.lastLoginAt, 40),
+    });
+  }
+  return out;
+}
+
+async function hashPassword(password, salt) {
+  const data = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function bytesToHex(bytes) {
+  let out = '';
+  for (const b of bytes) out += b.toString(16).padStart(2, '0');
+  return out;
+}
+
+function randomHex(bytes) {
+  const buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return bytesToHex(buf);
+}
+
+function generateLogin(accounts) {
+  const taken = new Set(accounts.map((a) => a.login));
+  for (let i = 0; i < 20; i++) {
+    const login = `admin-${randomHex(4)}`;
+    if (!taken.has(login)) return login;
+  }
+  return `admin-${randomHex(8)}`;
+}
+
+function generatePassword(length = 18) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const max = 256 - (256 % alphabet.length);
+  let out = '';
+  while (out.length < length) {
+    const buf = new Uint8Array(length * 2);
+    crypto.getRandomValues(buf);
+    for (const b of buf) {
+      if (b < max && out.length < length) out += alphabet[b % alphabet.length];
+    }
+  }
+  return out;
+}
+
+async function revokeSessions(env, login) {
+  if (!env.ADMINS || typeof env.ADMINS.list !== 'function') return;
+  try {
+    let cursor;
+    do {
+      const res = await env.ADMINS.list({ prefix: SESSION_PREFIX, cursor });
+      for (const key of res.keys || []) {
+        try {
+          const raw = await env.ADMINS.get(key.name);
+          const sess = raw ? JSON.parse(raw) : null;
+          if (sess && sess.login === login && typeof env.ADMINS.delete === 'function') {
+            await env.ADMINS.delete(key.name);
+          }
+        } catch {}
+      }
+      cursor = res.list_complete ? null : res.cursor;
+    } while (cursor);
+  } catch {}
+}
+
+async function storeVisit(env, visit) {
+  if (!env.ADMINS || typeof env.ADMINS.put !== 'function') return;
+  try {
+    const reversed = String(999999999999999 - visit.ts).padStart(15, '0');
+    await env.ADMINS.put(`${VISIT_PREFIX}${reversed}:${visit.id}`, JSON.stringify(visit));
+  } catch {}
+}
+
+async function readVisits(env, limit) {
+  if (!env.ADMINS || typeof env.ADMINS.list !== 'function') return [];
+  try {
+    const listing = await env.ADMINS.list({ prefix: VISIT_PREFIX, limit });
+    const keys = Array.isArray(listing?.keys) ? listing.keys : [];
+    const records = await Promise.all(keys.map(async (key) => {
+      try {
+        const raw = await env.ADMINS.get(key.name);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }));
+    return records.filter((record) => record && typeof record === 'object');
+  } catch {
+    return [];
+  }
+}
+
+function detectVpn(cf) {
+  const org = clean(cf?.asOrganization, 120);
+  if (!org) return { vpn: false, reason: '' };
+  for (const [re, label] of VPN_PATTERNS) {
+    if (re.test(org)) return { vpn: true, reason: `${org} — ${label}` };
+  }
+  return { vpn: false, reason: '' };
 }
 
 async function readAdmins(env) {
@@ -361,7 +767,7 @@ function safeEqual(a, b) {
   return diff === 0;
 }
 
-function formatTime(ms, tz) {
+function localTime(ms, tz) {
   const date = new Date(ms);
   try {
     const parts = new Intl.DateTimeFormat('ru-RU', {
@@ -375,9 +781,22 @@ function formatTime(ms, tz) {
       hourCycle: 'h23',
     }).formatToParts(date);
     const get = (type) => parts.find((p) => p.type === type)?.value || '';
-    return `${get('day')}.${get('month')}.${get('year')}, ${get('hour')}:${get('minute')}:${get('second')}`;
+    const dateLabel = `${get('day')}.${get('month')}.${get('year')}`;
+    const time = `${get('hour')}:${get('minute')}:${get('second')}`;
+    return {
+      dateKey: `${get('year')}-${get('month')}-${get('day')}`,
+      dateLabel,
+      time,
+      when: `${dateLabel}, ${time}`,
+    };
   } catch {
-    return date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+    const iso = date.toISOString();
+    return {
+      dateKey: iso.slice(0, 10),
+      dateLabel: iso.slice(0, 10),
+      time: iso.slice(11, 19),
+      when: `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`,
+    };
   }
 }
 
