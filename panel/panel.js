@@ -266,6 +266,7 @@
       visit.ref,
       visit.lang,
       visit.screen,
+      visit.browserTz,
       visit.when,
       visit.dateLabel,
       visit.vpnReason,
@@ -319,7 +320,7 @@
 
     const grid = document.createElement('div');
     grid.className = 'visit-grid';
-    const local = [visit.lang, visit.screen].filter(Boolean).join(' · ');
+    const local = [visit.lang, visit.screen, visit.browserTz].filter(Boolean).join(' · ');
     grid.append(
       field('IP', visit.ip, { mono: true }),
       field('Провайдер', visit.provider || 'неизвестно'),

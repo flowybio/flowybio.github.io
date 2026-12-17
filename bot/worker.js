@@ -26,13 +26,18 @@ const KV_ACCOUNTS = 'accounts';
 const VISIT_PREFIX = 'visit:';
 const SESSION_PREFIX = 'sess:';
 
-// Эвристика «похоже на VPN / прокси / хостинг» по названию провайдера (AS organization).
-// Cloudflare не отдаёт готовый флаг VPN, поэтому это именно предупреждение, а не приговор.
+// --- Определитель VPN / прокси / хостинга ---
+// Cloudflare не отдаёт готовый флаг VPN, поэтому проверка составная:
+//   1) название провайдера (asOrganization): VPN-бренды, хостинги, облака;
+//   2) номер автономной системы (request.cf.asn): известные VPN/хостинг/релей ASN;
+//   3) часовой пояс браузера не совпадает с часовым поясом IP — признак прокси/VPN;
+//   4) необязательный PROXYCHECK_KEY — внешняя проверка IP через proxycheck.io.
+// Это предупреждение, а не приговор: обычный провайдер тоже может попасть под фильтр.
 const VPN_PATTERNS = [
-  [/\b(?:nordvpn|nord vpn|tefincom)\b/i, 'NordVPN'],
+  [/\b(?:nordvpn|nord vpn|tefincom|packethub)\b/i, 'NordVPN'],
   [/\b(?:expressvpn|express vpn)\b/i, 'ExpressVPN'],
   [/\b(?:proton\s?vpn|proton\s?ag)\b/i, 'Proton VPN'],
-  [/\b(?:mullvad)\b/i, 'Mullvad VPN'],
+  [/\b(?:mullvad|31173 services)\b/i, 'Mullvad VPN'],
   [/\b(?:private internet access|pia\s?vpn)\b/i, 'PIA VPN'],
   [/\b(?:surfshark)\b/i, 'Surfshark'],
   [/\b(?:cyberghost)\b/i, 'CyberGhost'],
@@ -44,11 +49,57 @@ const VPN_PATTERNS = [
   [/\b(?:purevpn)\b/i, 'PureVPN'],
   [/\b(?:vyprvpn|golden frog)\b/i, 'VyprVPN'],
   [/\b(?:azirevpn|ivpn|perfect privacy|ovpn|torguard|airvpn|astrill|psiphon|lantern)\b/i, 'VPN-провайдер'],
-  [/\b(?:m247|datacamp|clouvider|zenlayer|cdn77|g-?core|stormwall|ddos-?guard|aeza|pq hosting|stark industries|vdsina|hyperhost|ishosting|rt-serv|first server|itldc|3xk)\b/i, 'VPN/хостинг-провайдер'],
+  [/\b(?:browsec|hola\s?vpn|zenmate|touch\s?vpn|betternet|speedify|adguard\s?vpn|kaspersky\s+secure\s+connection|atlas\s?vpn|keepsolid|private\s?vpn|ivacy|x-?vpn|veepn|urban\s?vpn|planet\s?vpn|hidemyass|hma\s?vpn|hide\s?my\s?[.\-]?\s?name|vpngate|softether|strongvpn|safervpn|ipredator)\b/i, 'VPN-провайдер'],
+  [/\b(?:m247|datacamp|clouvider|zenlayer|cdn77|g-?core|stormwall|ddos-?guard|aeza|pq hosting|stark industries|vdsina|hyperhost|ishosting|rt-serv|first server|itldc|3xk|ip volume|flokinet|worldstream|nforce|hivelocity|kamatera|hostwinds|phoenixnap|ruvds|firstvds|justhost|ihc|reg\.ru|netcup|strato|hostinger|ionos|1&1)\b/i, 'VPN/хостинг-провайдер'],
   [/\b(?:cloudflare warp)\b/i, 'Cloudflare WARP'],
-  [/\b(?:digitalocean|hetzner|ovh|scaleway|online s\.a\.s|amazon|aws|google cloud|google llc|microsoft|azure|oracle|linode|akamai|alibaba|tencent|contabo|vultr|choopa|constant company|leaseweb|selectel|timeweb|beget)\b/i, 'облако/хостинг'],
-  [/\b(?:vpn|proxy|hosting|datacenter|data center|dedicated|vps|vds|colo(?:cation)?)\b/i, 'VPN/хостинг (название провайдера)'],
+  [/\b(?:cloudflare(?:,?\s+inc\.?)?)\b/i, 'Cloudflare WARP / iCloud Private Relay'],
+  [/\b(?:digitalocean|hetzner|ovh|scaleway|online s\.a\.s|amazon|aws|google cloud|google llc|microsoft|azure|oracle|linode|akamai|alibaba|tencent|contabo|vultr|choopa|constant company|leaseweb|selectel|timeweb|beget|rackspace|ibm cloud|softlayer|huawei cloud|yandex\s*cloud|sbercloud|vk cloud)\b/i, 'облако/хостинг'],
+  [/\b(?:vpn|proxy|hosting|datacenter|datacentre|data cent(?:er|re)|dedicated|vps|vds|colo(?:cation)?|colocation|cdn|virtual private server|root server|server hosting)\b/i, 'VPN/хостинг (название провайдера)'],
 ];
+
+// Известные автономные системы: VPN-провайдеры, хостинги, Tor-выходы, приватные релеи.
+// Ловит случаи, когда в названии провайдера нет слов vpn/proxy/hosting (например, 31173 Services AB).
+const VPN_ASN = new Map([
+  [136787, 'NordVPN (PacketHub)'],
+  [209103, 'Proton VPN'],
+  [39351, 'Mullvad VPN'],
+  [60068, 'Datacamp — VPN/хостинг-провайдер'],
+  [212238, 'Datacamp — VPN/хостинг-провайдер'],
+  [9009, 'M247 — VPN/хостинг-провайдер'],
+  [202425, 'IP Volume — VPN/хостинг-провайдер'],
+  [44477, 'Stark Industries — VPN/хостинг-провайдер'],
+  [210644, 'Aeza — VPN/хостинг-провайдер'],
+  [200651, 'FlokiNET — VPN/хостинг-провайдер'],
+  [43350, 'NForce — VPN/хостинг-провайдер'],
+  [62240, 'Clouvider — VPN/хостинг-провайдер'],
+  [60729, 'Tor-выход (Artikel10)'],
+  [49981, 'WorldStream — хостинг/дата-центр'],
+  [21859, 'Zenlayer — хостинг/дата-центр'],
+  [14061, 'DigitalOcean — облако/хостинг'],
+  [24940, 'Hetzner — облако/хостинг'],
+  [16276, 'OVH — облако/хостинг'],
+  [35540, 'OVH — облако/хостинг'],
+  [16509, 'Amazon AWS — облако/хостинг'],
+  [14618, 'Amazon AWS — облако/хостинг'],
+  [8075, 'Microsoft Azure — облако/хостинг'],
+  [15169, 'Google — облако/хостинг'],
+  [396982, 'Google Cloud — облако/хостинг'],
+  [31898, 'Oracle Cloud — облако/хостинг'],
+  [63949, 'Akamai/Linode — облако/хостинг'],
+  [20473, 'Vultr — облако/хостинг'],
+  [51167, 'Contabo — облако/хостинг'],
+  [12876, 'Scaleway — облако/хостинг'],
+  [60781, 'LeaseWeb — хостинг'],
+  [50340, 'Selectel — хостинг'],
+  [9123, 'Timeweb — хостинг'],
+  [198610, 'Beget — хостинг'],
+  [197540, 'netcup — хостинг'],
+  [13335, 'Cloudflare WARP / iCloud Private Relay'],
+  [20940, 'Akamai — возможно iCloud Private Relay/прокси'],
+]);
+
+const TZ_MISMATCH_MIN_MINUTES = 60;
+const PROXYCHECK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 export default {
   async fetch(request, env = {}) {
@@ -122,7 +173,12 @@ async function handleBeacon(request, env, url) {
   const provider = clean(cf.asOrganization, 120);
   const geo = formatGeo(cf);
   const browser = parseUA(ua);
-  const vpn = detectVpn(cf);
+  const browserTz = sanitizeTimeZone(body.tz);
+  let vpn = detectVpn(cf, { browserTz, nowMs });
+  if (!vpn.vpn && env.PROXYCHECK_KEY) {
+    const external = await proxycheckLookup(env, ip);
+    if (external && external.vpn) vpn = external;
+  }
 
   const visit = {
     id: randomHex(4),
@@ -144,6 +200,7 @@ async function handleBeacon(request, env, url) {
     ref,
     lang,
     screen,
+    browserTz,
     vpn: vpn.vpn,
     vpnReason: vpn.reason,
   };
@@ -677,11 +734,139 @@ async function readVisits(env, limit) {
   }
 }
 
-function detectVpn(cf) {
+function detectVpn(cf, { browserTz = '', nowMs = Date.now() } = {}) {
   const org = clean(cf?.asOrganization, 120);
-  if (!org) return { vpn: false, reason: '' };
-  for (const [re, label] of VPN_PATTERNS) {
-    if (re.test(org)) return { vpn: true, reason: `${org} — ${label}` };
+  const asn = normalizeAsn(cf?.asn);
+
+  if (org) {
+    for (const [re, label] of VPN_PATTERNS) {
+      if (re.test(org)) {
+        return { vpn: true, reason: `${org} — ${label}${asn ? ` (AS${asn})` : ''}` };
+      }
+    }
+  }
+
+  if (asn) {
+    const label = VPN_ASN.get(Number(asn));
+    if (label) {
+      return {
+        vpn: true,
+        reason: org ? `${org} — ${label} (AS${asn})` : `${label} (AS${asn})`,
+      };
+    }
+  }
+
+  if (browserTz) {
+    const ipTz = clean(cf?.timezone, 64);
+    if (ipTz) {
+      const ipOffset = timeZoneOffsetMinutes(ipTz, nowMs);
+      const browserOffset = timeZoneOffsetMinutes(browserTz, nowMs);
+      if (ipOffset !== null && browserOffset !== null
+        && Math.abs(ipOffset - browserOffset) >= TZ_MISMATCH_MIN_MINUTES) {
+        return {
+          vpn: true,
+          reason: `Часовой пояс браузера ${browserTz} (${formatUtcOffset(browserOffset)}) `
+            + `не совпадает с часовым поясом IP ${ipTz} (${formatUtcOffset(ipOffset)})`,
+        };
+      }
+    }
+  }
+
+  return { vpn: false, reason: '' };
+}
+
+function normalizeAsn(value) {
+  if (value === null || value === undefined) return '';
+  const s = String(value).trim().replace(/^AS/i, '');
+  return /^\d{1,10}$/.test(s) ? String(Number(s)) : '';
+}
+
+function sanitizeTimeZone(value) {
+  const s = clean(value, 64);
+  return /^[A-Za-z][A-Za-z0-9_+\-/]{1,63}$/.test(s) ? s : '';
+}
+
+// Смещение часового пояса от UTC в минутах для момента ms (например, Asia/Yekaterinburg -> 300).
+function timeZoneOffsetMinutes(timeZone, ms) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(ms));
+    const map = {};
+    for (const part of parts) {
+      if (part.type !== 'literal') map[part.type] = Number(part.value);
+    }
+    const fields = [map.year, map.month, map.day, map.hour, map.minute, map.second];
+    if (!fields.every(Number.isFinite)) return null;
+    const asUtc = Date.UTC(map.year, map.month - 1, map.day, map.hour, map.minute, map.second);
+    return Math.round((asUtc - Math.floor(ms / 1000) * 1000) / 60000);
+  } catch {
+    return null;
+  }
+}
+
+function formatUtcOffset(minutes) {
+  const sign = minutes >= 0 ? '+' : '-';
+  const abs = Math.abs(minutes);
+  const hours = Math.floor(abs / 60);
+  const rest = abs % 60;
+  return `UTC${sign}${hours}${rest ? ':' + String(rest).padStart(2, '0') : ''}`;
+}
+
+// Необязательная внешняя проверка IP по ключу proxycheck.io (бесплатный план — 1000 проверок/день).
+// Срабатывает только если локальные признаки VPN не нашли; ошибки/таймаут игнорируются.
+async function proxycheckLookup(env, ip) {
+  const key = clean(typeof env.PROXYCHECK_KEY === 'string' ? env.PROXYCHECK_KEY : '', 128);
+  if (!key || !/^[0-9a-fA-F.:]{3,45}$/.test(ip)) return null;
+  const cache = (globalThis.__proxycheckCache ??= new Map());
+  const now = Date.now();
+  const cached = cache.get(ip);
+  if (cached && now - cached.at < PROXYCHECK_CACHE_TTL_MS) return cached.result;
+  if (cache.size > 500) {
+    for (const [k, v] of cache) if (now - v.at >= PROXYCHECK_CACHE_TTL_MS) cache.delete(k);
+    if (cache.size > 500) cache.clear();
+  }
+  let result = null;
+  try {
+    const url = `https://proxycheck.io/v2/${encodeURIComponent(ip)}?vpn=1&asn=1&risk=1&key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json', 'User-Agent': 'QcoldVisitBot/1.0' },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.status === 'ok' && data[ip] && typeof data[ip] === 'object') {
+        result = interpretProxycheck(ip, data[ip]);
+      }
+    }
+  } catch {}
+  if (result) cache.set(ip, { at: now, result });
+  return result;
+}
+
+function interpretProxycheck(ip, info) {
+  const type = clean(typeof info.type === 'string' ? info.type : '', 40);
+  const isProxy = String(info.proxy || '').toLowerCase() === 'yes';
+  const operator = clean(
+    info.operator && typeof info.operator.name === 'string' ? info.operator.name : '',
+    60,
+  );
+  const provider = clean(typeof info.provider === 'string' ? info.provider : '', 80);
+  const who = operator || provider || ip;
+  const typeLabel = /^vpn$/i.test(type) ? 'VPN'
+    : /^tor$/i.test(type) ? 'Tor'
+      : /^hosting$/i.test(type) ? 'хостинг/дата-центр'
+        : (type || 'прокси');
+  if (isProxy) return { vpn: true, reason: `${who} — ${typeLabel} (proxycheck.io)` };
+  if (/^hosting$/i.test(type)) {
+    return { vpn: true, reason: `${provider || who} — хостинг/дата-центр (proxycheck.io)` };
   }
   return { vpn: false, reason: '' };
 }

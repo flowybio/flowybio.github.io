@@ -659,6 +659,7 @@ function runBeacon(source, { referrer = 'https://t.me/NoMetaPlse', prerendering 
     },
     navigator: { language: 'ru-RU' },
     screen: { width: 412, height: 915 },
+    Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: 'Asia/Yekaterinburg' }) }) },
     fetch: (url, init) => {
       calls.push({ url, init });
       return Promise.resolve(new Response(null, { status: 204 }));
@@ -689,6 +690,7 @@ test('beacon: отправляет один POST с нужными полями'
     ref: 'https://t.me/NoMetaPlse',
     lang: 'ru-RU',
     screen: '412x915',
+    tz: 'Asia/Yekaterinburg',
   }));
 });
 
@@ -744,6 +746,150 @@ test('VPN-детектор: помечает VPN/хостинг и не трог
   assert.equal(moscow.vpn, false);
   const empty = visits.find((v) => v.provider === '');
   assert.equal(empty.vpn, false);
+});
+
+test('VPN-детектор: ASN, новые бренды и несовпадение часового пояса', async (t) => {
+  freezeNow(t, Date.UTC(2026, 11, 17, 9, 0, 0));
+  const calls = mockTelegram(t);
+  const env = makeEnv();
+
+  const send = async (overrides) => {
+    const res = await worker.fetch(visit(overrides), env);
+    assert.equal(res.status, 204);
+    return calls.at(-1).body.text;
+  };
+
+  // ASN ловит VPN, даже если в названии провайдера нет «vpn»
+  let text = await send({ cf: { asOrganization: '31173 Services AB', asn: 39351 } });
+  assert.ok(text.includes('31173 Services AB — Mullvad VPN (AS39351)'), text);
+  text = await send({ cf: { asOrganization: '', asn: '9009' } });
+  assert.ok(text.includes('M247 — VPN/хостинг-провайдер (AS9009)'), text);
+  text = await send({ cf: { asOrganization: 'Cloudflare, Inc.', asn: 13335 } });
+  assert.ok(text.includes('Cloudflare WARP / iCloud Private Relay (AS13335)'), text);
+  text = await send({ cf: { asOrganization: 'Stiftung Erneuerbare Freiheit', asn: 60729 } });
+  assert.ok(text.includes('Tor-выход (Artikel10) (AS60729)'), text);
+  text = await send({ cf: { asOrganization: 'Rostelecom', asn: 12389 } });
+  assert.ok(!text.includes('VPN/хостинг:'), text);
+
+  // новые VPN-бренды и хостинги по названию
+  for (const org of ['Surfshark Ltd', 'HideMy.name', 'Browsec LLC', 'Netcup GmbH', 'RUVDS.com', 'Hetzner Online GmbH']) {
+    text = await send({ cf: { asOrganization: org } });
+    assert.ok(text.includes('VPN/хостинг:'), `${org}: ${text}`);
+  }
+
+  // Часовой пояс браузера не совпадает с IP: Москва (UTC+3) vs Берлин (UTC+1) -> флаг
+  text = await send({
+    cf: { asOrganization: 'Rostelecom', timezone: 'Europe/Berlin' },
+    body: { tz: 'Europe/Moscow' },
+  });
+  assert.ok(text.includes('VPN/хостинг:'), text);
+  assert.ok(text.includes('Europe/Moscow (UTC+3)'), text);
+  assert.ok(text.includes('Europe/Berlin (UTC+1)'), text);
+  assert.ok(text.includes('не совпадает'), text);
+
+  // тот же пояс под другим именем — не флаг
+  text = await send({
+    cf: { asOrganization: 'Rostelecom', timezone: 'Europe/Moscow' },
+    body: { tz: 'Europe/Istanbul' },
+  });
+  assert.ok(!text.includes('VPN/хостинг:'), text);
+
+  // старый маяк без tz — не флаг
+  text = await send({ cf: { asOrganization: 'Rostelecom', timezone: 'Europe/Berlin' } });
+  assert.ok(!text.includes('VPN/хостинг:'), text);
+
+  // мусорный tz не ломает обработку
+  text = await send({
+    cf: { asOrganization: 'Rostelecom', timezone: 'Europe/Berlin' },
+    body: { tz: '<script>alert(1)</script>' },
+  });
+  assert.ok(!text.includes('VPN/хостинг:'), text);
+
+  const visits = [...env.ADMINS.store.entries()]
+    .filter(([key]) => key.startsWith('visit:'))
+    .map(([, raw]) => JSON.parse(raw));
+  const mullvad = visits.find((v) => v.provider === '31173 Services AB');
+  assert.equal(mullvad.vpn, true);
+  assert.ok(mullvad.vpnReason.includes('AS39351'));
+  assert.equal(mullvad.browserTz, '');
+  const tzFlagged = visits.find((v) => v.browserTz === 'Europe/Moscow');
+  assert.equal(tzFlagged.vpn, true);
+  assert.ok(tzFlagged.vpnReason.includes('не совпадает'));
+  const istanbul = visits.find((v) => v.browserTz === 'Europe/Istanbul');
+  assert.equal(istanbul.vpn, false);
+});
+
+test('VPN-детектор: проверка proxycheck.io по ключу и кэш', async (t) => {
+  let now = realNow();
+  Date.now = () => now;
+  t.after(() => { Date.now = realNow; });
+  const ip = nextIp();
+  const env = makeEnv({ PROXYCHECK_KEY: 'pc-test-key' });
+  const pcCalls = [];
+  const calls = mockTelegram(t, async (call) => {
+    if (call.url.startsWith('https://proxycheck.io/v2/')) {
+      pcCalls.push(call.url);
+      return new Response(JSON.stringify({
+        status: 'ok',
+        [ip]: {
+          proxy: 'yes',
+          type: 'VPN',
+          provider: '31173 Services AB',
+          operator: { name: 'Mullvad' },
+        },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return undefined;
+  });
+
+  let res = await worker.fetch(visit({ ip, cf: { asOrganization: 'Opaque Network LLC', asn: 12345 } }), env);
+  assert.equal(res.status, 204);
+  assert.equal(pcCalls.length, 1);
+  assert.ok(pcCalls[0].includes(`/v2/${ip}?vpn=1`));
+  assert.ok(pcCalls[0].includes('key=pc-test-key'));
+  let text = calls.at(-1).body.text;
+  assert.ok(text.includes('Mullvad — VPN (proxycheck.io)'), text);
+  let saved = [...env.ADMINS.store.entries()]
+    .filter(([key]) => key.startsWith('visit:')).map(([, raw]) => JSON.parse(raw))
+    .find((v) => v.ip === ip);
+  assert.equal(saved.vpn, true);
+  assert.equal(saved.vpnReason, 'Mullvad — VPN (proxycheck.io)');
+
+  // повторный визит спустя 10 секунд: результат из кэша, внешний запрос не повторяется
+  now += 10_000;
+  res = await worker.fetch(visit({ ip, cf: { asOrganization: 'Opaque Network LLC', asn: 12345 } }), env);
+  assert.equal(res.status, 204);
+  assert.equal(pcCalls.length, 1);
+  assert.ok(calls.at(-1).body.text.includes('Mullvad — VPN (proxycheck.io)'));
+});
+
+test('VPN-детектор: proxycheck не нужен при локальном флаге, сбой не ломает визит', async (t) => {
+  const env = makeEnv({ PROXYCHECK_KEY: 'pc-test-key' });
+  let pcCalls = 0;
+  const calls = mockTelegram(t, async (call) => {
+    if (call.url.startsWith('https://proxycheck.io/v2/')) {
+      pcCalls += 1;
+      throw new Error('proxycheck down');
+    }
+    return undefined;
+  });
+
+  // локально уже помечен — внешний запрос не делается
+  let res = await worker.fetch(visit({ cf: { asOrganization: 'M247 Europe SRL' } }), env);
+  assert.equal(res.status, 204);
+  assert.equal(pcCalls, 0);
+  assert.ok(calls.at(-1).body.text.includes('M247 Europe SRL'));
+
+  // внешний сервис упал — визит всё равно сохранён и отправлен, VPN не помечен
+  const ip = nextIp();
+  res = await worker.fetch(visit({ ip, cf: { asOrganization: 'Opaque Network LLC', asn: 12345 } }), env);
+  assert.equal(res.status, 204);
+  assert.equal(pcCalls, 1);
+  assert.ok(!calls.at(-1).body.text.includes('VPN/хостинг:'));
+  const saved = [...env.ADMINS.store.entries()]
+    .filter(([key]) => key.startsWith('visit:')).map(([, raw]) => JSON.parse(raw))
+    .find((v) => v.ip === ip);
+  assert.equal(saved.vpn, false);
 });
 
 test('журнал: визит сохраняется в KV даже без администраторов', async (t) => {
@@ -1039,7 +1185,7 @@ test('панель: все id из panel.js есть в index.html, API совп
   const endpoint = beaconSource.match(/const ENDPOINT = '([^']+)'/)[1];
   const origin = new URL(endpoint).origin;
   assert.ok(panelJs.includes(`const API = '${origin}';`));
-  assert.ok(panelHtml.includes('panel.js?v=1'));
+  assert.ok(panelHtml.includes('panel.js?v=2'));
   assert.ok(panelHtml.includes('qcold-theme'));
   assert.ok(panelHtml.includes('noindex'));
   assert.ok(panelJs.includes("const TOKEN_KEY = 'qcold-panel-token'"));
