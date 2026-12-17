@@ -1,0 +1,7 @@
+name = "flowmostbio-bot"
+main = "worker.js"
+compatibility_date = "2026-12-17"
+
+[vars]
+OWNER_TZ = "Asia/Yekaterinburg"
+ALLOWED_ORIGIN = "https://flowybio.github.io"

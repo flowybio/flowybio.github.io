@@ -74,3 +74,14 @@ Decision: Tests build a second `--target no-modules` glue from the same raw wasm
 inside the jsdom window; the `.wasm` bytes are byte-identical to the deployed asset.
 Consequences: The 52 checks and the Canvas op-log parity run against the shipped binary, while
 production keeps the module loader.
+
+## ADR-010: Уведомления о визитах через отдельный Cloudflare Worker
+Status: accepted (2026-12-17)
+Context: GitHub Pages отдаёт статику и не видит IP/регион посетителя; токен Telegram-бота
+нельзя класть в клиентский JS.
+Decision: добавить отдельный технический скрипт `bot/beacon.js` (одна строка `<script defer>`
+в `index.html`, без влияния на DOM/CSS/игру) и Cloudflare Worker `bot/worker.js`, который по
+`POST /hit` с разрешённого Origin шлёт сообщение в Telegram. Токен и chat_id — секреты воркера.
+Пока `ENDPOINT` в `beacon.js` пуст, скрипт ничего не делает.
+Consequences: визуал и wasm не меняются; для включения нужны аккаунт Cloudflare и токен бота
+(инструкция — `bot/README.md`). HTML и CSS по-прежнему не переписываются, кроме тега скрипта.
