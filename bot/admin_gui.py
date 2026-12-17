@@ -45,7 +45,11 @@ class ApiClient:
     def _request(self, method: str, path: str, payload=None):
         url = self.base_url + path
         data = None
-        headers = {"X-Admin-Key": self.admin_key, "Accept": "application/json"}
+        headers = {
+            "X-Admin-Key": self.admin_key,
+            "Accept": "application/json",
+            "User-Agent": "QcoldAdminGUI/1.0",
+        }
         if payload is not None:
             data = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
